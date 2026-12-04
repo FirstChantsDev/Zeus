@@ -570,6 +570,91 @@ const checkClosure = async (closure, currentEntries, apiKey) => {
     }
 };
 
+/**
+ * ================================================
+ * Proactive flag (Orvaly, Dec 2026): someone states something in passing
+ * that the ledger has since moved past - "the launch is 2027" when a
+ * meeting they missed moved it to December 2026. Nothing closes, so the
+ * closure check never runs; this one looks at the LINE.
+ *
+ * Two steps so it stays cheap: statementCandidates() is a free word match
+ * that drops nearly every line; only a line that names something on record
+ * AND carries a value (a number, a month, a name) reaches checkStatement()'s
+ * one API call.
+ * ================================================
+ */
+const VALUE_HINT = /\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b[A-Z][a-z]{2,}\b/;
+
+/** Free pre-filter: current entries in this project that the line plausibly talks about. */
+const statementCandidates = (text, project) => {
+    const line = clean(text);
+    if (!line || !VALUE_HINT.test(line.replace(/^\S+/, ''))) return []; // a capital that only starts the sentence is not a value
+    // The project name is in nearly every entry's words, so it proves nothing.
+    const projectWords = new Set(keywords(project));
+    const words = keywords(line).filter((w) => !projectWords.has(w));
+    if (words.length === 0) return [];
+    const all = readLedger().entries.filter((e) => !project || e.project === project);
+    const current = all.filter(isCurrentPosition);
+    return current.filter((entry) => {
+        // The superseded entries an entry replaced are part of its story: a
+        // line restating the OLD value is exactly what this flag is for.
+        const replaced = all.filter((e) => e.supersededBy === entry.id || e.id === entry.supersedes);
+        const text = [entry.statement, entry.conditionLabel, ...replaced.map((e) => e.statement)].join(' ').toLowerCase();
+        return words.some((w) => text.includes(w));
+    }).slice(0, 12);
+};
+
+const checkStatement = async (statement, candidates, apiKey) => {
+    if (!apiKey || !candidates || candidates.length === 0) return null;
+    const all = readLedger().entries;
+    const describe = (e) => {
+        const replaced = all.filter((x) => x.supersededBy === e.id || x.id === e.supersedes);
+        const quote = (e.proof || []).find((p) => p.kind === 'decision') || (e.proof || [])[0];
+        return [
+            entryLine(e),
+            e.decider ? `    agreed by: ${e.decider}` : '',
+            quote ? `    words: ${quote.who}: "${quote.quote}"` : '',
+            ...replaced.map((x) => `    this REPLACED an earlier decision (${String(x.date).slice(0, 10)}): ${x.statement}`),
+        ].filter(Boolean).join('\n');
+    };
+    const system = [
+        'Punctuation rule: NEVER use an em dash ("—") anywhere you write. Use a comma, full stop, or hyphen instead.',
+        'You are Clarus, an agent openly sitting in a live meeting for its owner. Someone just said the line',
+        'below. You also see decisions already on record for this project.',
+        '',
+        'Flag ONLY when the speaker states or relies on something as settled that the record shows is',
+        'OUT OF DATE: the same subject, but a value the record has since replaced or never agreed (an old',
+        'date, figure, owner, or choice). The typical case is someone repeating a decision that a later',
+        'meeting changed.',
+        '',
+        'Do NOT flag when:',
+        '- the speaker is PROPOSING or MAKING a decision ("let\'s move it to", "we lock", "I think we',
+        '  should", "that\'s final") - the room is allowed to change its mind, and that is checked elsewhere;',
+        '- the line agrees with the record, adds detail, or is about a different subject;',
+        '- it is a question, a hypothetical, or you are unsure. Silence is always better than a wrong',
+        '  interruption.',
+        '',
+        'If you flag, write ONE short chat line for the room: say what the record shows, when, and who',
+        'agreed it, then ask whether that is still the plan. E.g. "[CLARUS] Heads up: on 3 Dec the launch',
+        'was moved to December 2026, agreed by Maya. Is that still the plan?" If the old value was',
+        'replaced, you may say "updated" or "superseded". Ask only. Never say who is right.',
+        '',
+        'Reply with ONLY strict JSON on one line:',
+        '{"flag": true|false, "entryId": "<id of the record that is current>"|null, "message": "[CLARUS] ..."|null}',
+    ].join('\n');
+    const user = `Just said: "${clean(statement)}"\n\nOn record:\n${candidates.map(describe).join('\n')}`;
+    try {
+        const parsed = await askModel(apiKey, system, user, 300);
+        const entry = candidates.find((e) => e.id === parsed.entryId);
+        if (parsed.flag !== true || !entry || !clean(parsed.message)) return null;
+        const message = clean(parsed.message);
+        return { entryId: entry.id, statement: entry.statement, message: message.startsWith('[CLARUS]') ? message : `[CLARUS] ${message}` };
+    } catch (error) {
+        console.error('LEDGER >>> proactive check skipped:', error instanceof Error ? error.message : error);
+        return null;
+    }
+};
+
 /** The Ledger view's data: filtered entries (newest first) plus the filter options. */
 const list = (filters = {}) => {
     const all = readLedger().entries;
@@ -900,6 +985,7 @@ module.exports = {
     STATUSES, NO_PROJECT, ledgerDir, ledgerFile, readLedger, writeLedger,
     entriesFromRecord, refineWithModel, upsert, writeFromRecord, noteOnRecord, backfill, list, get,
     detectClashes, openClashes, resolveClash, dismissClash, appendRecordEvent, draftAskDecider, checkClosure,
+    statementCandidates, checkStatement,
     messageCandidates, judgeMessage, attachExternalProof, resolvePossibleProof, OPEN_STATUSES,
     ask, relevantEntries, createToken, tokenStatus, revokeToken, checkToken, bearer,
 };

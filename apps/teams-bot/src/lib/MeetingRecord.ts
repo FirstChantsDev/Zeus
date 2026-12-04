@@ -51,6 +51,11 @@ export type AuditEvent = {
         | 'action-toggled'
         | 'action-drafted'
         | 'clash-asked'
+        // Orvaly, Dec 2026: the ledger in the call, and the owner's spoken edits
+        | 'ledger-asked'
+        | 'ledger-flagged'
+        | 'condition-removed'
+        | 'owner-instruction'
         | 'decision-superseded'
         | 'proof-attached'
         | 'slack-posted';
