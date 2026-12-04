@@ -10,7 +10,12 @@ Clarus can now join an **Orvaly** call instead of a Teams meeting. Everything el
 | Scopes on offer: `documents`, `decisions`, `activity` | Confirmed 4 Dec, all three granted |
 | The real names and inputs of the "listen" and "say" tools | **Confirmed 4 Dec** by the probe: `listen_call{seat, since?, wait_s?}` and `say_in_call{seat, text, reply_to?, ...}`. Captured in `docs/orvaly-tools.md` |
 | Clarus takes a **seat** before it can listen or speak | **Confirmed 4 Dec.** `join_call{call}` takes the "Bring my agent" code (or a call link / meeting id) and returns a seat that every other call tool requires. The seat lapses after 30 minutes without a listen, and `leave_call` gives it back |
-| Whether "listen" hears the whole meeting or only lines addressed to the agent | **Likely the whole meeting**, not yet proved on a real call. `listen_call` returns "the talk and chat since your last listen" and returns *early* when the agent is named. Prove it in step 4 |
+| Whether "listen" hears the whole meeting or only lines addressed to the agent | **The whole meeting - confirmed on two live calls, 4 Dec.** "Let's go with Meridian for payments" arrived with no name and no address flag. Use the **full** Monday demo, not the fallback |
+| How fast lines arrive | **Confirmed 4 Dec: 0.3 to 7.5 seconds** after Orvaly transcribes them, usually 3 to 5, with `ORVALY_WAIT_S=5` |
+| The real listen reply | **Confirmed 4 Dec:** JSON with `state`, `transcription` ("on"/"off"), `end_reason`, `next` ("listen"/"stop"), `addressed` (`{id, by, text}`), and `talk` and `chat` lists of `{at, who, from, text}`. `at` is epoch milliseconds; `from` is "team" or "guest", not a name |
+| Asking Clarus by name | **Works, via Orvaly's address - confirmed 4 Dec.** Transcription often mishears the name ("Clarice", "Claris", "as we") and splits "Clarus." from the request. Orvaly stitches the address back into one sentence, and Clarus acts on that. Typing "Clarus, recap" in the call chat can't be misheard |
+| End of call | **Confirmed 4 Dec:** Clarus sees `state: ended` / `next: stop`, leaves, and saves the record by itself |
+| Rate limits | **Confirmed 4 Dec:** 6 posts a minute, 120 an hour. Clarus used about 6 to 8 per call; never limited |
 | Can Clarus write decisions back into Orvaly? | **No.** Nothing in the 30 tools creates an outcome; `query_outcomes` only reads. The only ways to put something back are `say_in_call`, `post_to_meeting` (a message on the meeting thread), `share_file_to_call` and `suggest_canvas_change` - and the last two need a person to press Approve. The `decisions` scope buys reading, not writing |
 
 ## Run sheet (on your computer, from the Zeus folder)
