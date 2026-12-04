@@ -26,6 +26,26 @@ import { Ledger } from './lib/Ledger';
 import fs from 'fs';
 import path from 'path';
 import { conditions, applyBrief } from './conditions';
+import { OrvalyClient } from './connectors/orvaly/client';
+import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
+import { getAccessToken } from './connectors/orvaly/auth';
+import { isRecapRequest, buildRecap } from './connectors/orvaly/recap';
+
+/**
+ * Which meeting platform the agent joins. 'teams' (default) is the original
+ * Playwright bot. 'orvaly' joins an Orvaly call through Orvaly's MCP server
+ * (listen + say) - no browser. Everything else (brief, brain, cockpit,
+ * record, ledger, clash checks) is shared.
+ */
+const PLATFORM = (process.env.CLARUS_PLATFORM ?? 'teams').toLowerCase();
+/** The name people say to address the agent in an Orvaly call. */
+const CALL_NAME = process.env.CLARUS_CALL_NAME ?? 'Clarus';
+
+/** What every platform's chat must offer: Teams ChatProcedure and OrvalyMeeting both do. */
+type MeetingChat = {
+    sendMessage(text: string): Promise<unknown>;
+    sendMessageReliably(text: string, attempts?: number): Promise<boolean>;
+};
 
 /** The cockpit's local address: http://localhost:4300 */
 const COCKPIT_PORT = 4300;
@@ -49,7 +69,9 @@ const greetingFor = (ownerName: string) => ownerName
 // connected the owner picks a meeting on the briefing screen instead;
 // pasting a link into the form works too. The argument stays as the
 // original hands-on path and always wins as the fallback.
-const meetingUrlArg = process.argv[2] ?? '';
+// Orvaly calls have no link to paste - Clarus is brought in with Orvaly's
+// "Bring my agent" line instead - so the brief gets a stand-in address.
+const meetingUrlArg = process.argv[2] ?? (PLATFORM === 'orvaly' ? 'https://orvaly.com/call' : '');
 if (!meetingUrlArg) {
     console.log('No meeting link on the command line - pick one from your calendar (or paste it) on the briefing screen.');
 }
@@ -73,8 +95,9 @@ const main = async () => {
     const briefed = new Promise<void>((resolve) => { briefSubmitted = resolve; });
 
     // Created after the brief, when the browser opens and joins.
-    let chat: ChatProcedure | null = null;
+    let chat: MeetingChat | null = null;
     let browser: Browser | null = null;
+    let orvaly: OrvalyMeeting | null = null;
 
     // The meeting's audit trail - events are appended AS THEY HAPPEN and
     // the whole record is written to records/ when the meeting ends.
@@ -124,6 +147,7 @@ const main = async () => {
         if (browser) {
             await browser.close().catch(() => { /* already gone */ });
         }
+        orvaly?.stop();
         process.exit(0);
     };
     process.on('SIGINT', () => { void shutdown('stopped from the terminal (Ctrl+C)'); });
@@ -395,6 +419,80 @@ const main = async () => {
         cockpit.setMeetingStatus('connecting');
     }
 
+    // One handler for every finished transcript line, whatever the platform:
+    // cockpit transcript, audit trail, then the brain judges it.
+    const handleLine = (line: { speaker: string, text: string, ts: string }) => {
+        const transcriptRecord = cockpit.addTranscriptLine(line);
+        record.sawSpeaker(line.speaker); // first appearance = participant event
+        // Orvaly: "Clarus, recap" answers straight from the board - no API
+        // call, so it works even when the model is slow or unavailable.
+        if (PLATFORM === 'orvaly' && chat && isRecapRequest(line.text, CALL_NAME)) {
+            const recap = buildRecap(conditions);
+            console.log(`RECAP >>> ${recap.replace(/\n/g, ' | ')}`);
+            record.log('nudge-sent', `Recap posted on request: ${recap}`, { text: recap, recap: true });
+            const chatNow = chat;
+            nudgeQueue = nudgeQueue.then(async () => { await chatNow.sendMessage(recap); }).catch((error) => console.error('Recap error:', error));
+        }
+        if (!nudger) {
+            return;
+        }
+        nudgeQueue = nudgeQueue
+            .then(async () => {
+                // Phase 4: the brain judges a rolling window of the
+                // conversation (newest line included, added above),
+                // plus where the meeting stands against the clock.
+                const decision = await nudger.decide({
+                    transcript: cockpit.recentTranscript(40),
+                    time: cockpit.timeState(),
+                });
+                await handleDecision(decision, transcriptRecord);
+            })
+            .catch((error) => {
+                console.error('Nudge pipeline error:', error);
+            });
+    };
+
+    if (PLATFORM === 'orvaly') {
+        await runOrvaly();
+        return;
+    }
+
+    async function runOrvaly() {
+        console.log('\n=== Clarus: connecting to Orvaly (no browser - listen and say through Orvaly\'s MCP server)... ===\n');
+        const listenArgs: Record<string, unknown> = {};
+        if (process.env.ORVALY_JOIN_CODE) listenArgs.code = process.env.ORVALY_JOIN_CODE;
+        const client = new OrvalyClient({
+            url: process.env.ORVALY_MCP_URL || undefined,
+            getToken: async () => (process.env.ORVALY_MCP_URL && !process.env.ORVALY_TOKEN ? undefined : getAccessToken()),
+        });
+        try {
+            await client.connect();
+        } catch (error) {
+            console.error('\n>>> PROBLEM: could not connect to Orvaly. <<<\n', error instanceof Error ? error.message : error);
+            await shutdown('could not connect to Orvaly');
+            return;
+        }
+        console.log(`ORVALY >>> connected. listen = ${client.toolNames().listen}, say = ${client.toolNames().say}`);
+        const meeting = new OrvalyMeeting({
+            client,
+            listenArgs,
+            pollMs: Number(process.env.ORVALY_POLL_MS ?? 2000),
+            onFinishedLine: (line) => {
+                console.log(`CAPTION >>> ${line.speaker}: ${line.text}`);
+                handleLine(line);
+            },
+        });
+        orvaly = meeting;
+        chat = meeting;
+        cockpit.setMeetingStatus('in-meeting');
+        record.joined();
+        const posted = await meeting.sendMessageReliably(`${greetingFor(ownerName)} Say "${CALL_NAME}, recap" any time for where the decisions stand.`);
+        console.log(posted ? '\n>>> STATUS: Greeting posted to the Orvaly call. <<<\n' : '\n>>> PROBLEM: Greeting did not post - carrying on. <<<\n');
+        const end = await meeting.run();
+        await nudgeQueue.catch(() => { /* already logged */ });
+        await shutdown(end === 'ended' ? 'the Orvaly call ended' : end === 'failed' ? 'lost the connection to Orvaly' : 'stopped');
+    }
+
     console.log('\n=== Clarus bot: brief received - opening the meeting link... ===\n');
     // Which browser to drive. Locally this stays installed Google Chrome
     // ('chrome') because Playwright's bundled Chromium won't start on this
@@ -417,7 +515,8 @@ const main = async () => {
     const page = await context.newPage();
 
     const join = new JoinProcedure({ botId, page });
-    chat = new ChatProcedure({ botId, page });
+    const teamsChat = new ChatProcedure({ botId, page });
+    chat = teamsChat;
 
     await join.startMeetingLauncherFlow({ meetingUrl: activeMeetingUrl });
     await join.joinMeetingLobbyFlow();
@@ -479,7 +578,7 @@ const main = async () => {
         if (state === 'in-meeting' && !chatMessagePosted) {
             chatMessagePosted = true; // one greeting per meeting - retries live inside sendMessageReliably
             await page.waitForTimeout(3000); // let the meeting UI settle first
-            const posted = await chat.sendMessageReliably(greetingFor(ownerName));
+            const posted = await teamsChat.sendMessageReliably(greetingFor(ownerName));
             if (posted) {
                 console.log('\n>>> STATUS: Greeting posted to the meeting chat. <<<\n');
             } else {
@@ -496,27 +595,7 @@ const main = async () => {
                     page,
                     // Every finished caption line goes to the cockpit's
                     // transcript, then to the nudge brain.
-                    onFinishedLine: (line) => {
-                        const transcriptRecord = cockpit.addTranscriptLine(line);
-                        record.sawSpeaker(line.speaker); // first appearance = participant event
-                        if (!nudger) {
-                            return;
-                        }
-                        nudgeQueue = nudgeQueue
-                            .then(async () => {
-                                // Phase 4: the brain judges a rolling window of the
-                                // conversation (newest line included, added above),
-                                // plus where the meeting stands against the clock.
-                                const decision = await nudger.decide({
-                                    transcript: cockpit.recentTranscript(40),
-                                    time: cockpit.timeState(),
-                                });
-                                await handleDecision(decision, transcriptRecord);
-                            })
-                            .catch((error) => {
-                                console.error('Nudge pipeline error:', error);
-                            });
-                    },
+                    onFinishedLine: (line) => handleLine(line),
                 });
                 await captions.enableCaptionsFlow();
                 await captions.subscribeToCaptions();

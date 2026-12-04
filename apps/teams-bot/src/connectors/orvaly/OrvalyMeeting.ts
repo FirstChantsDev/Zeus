@@ -1,0 +1,99 @@
+/**
+ * Orvaly as a meeting platform for Clarus - the same job the Teams
+ * join/captions/chat procedures do, done through Orvaly's MCP tools.
+ *
+ *  - Finished lines go out through `onFinishedLine` in exactly the shape the
+ *    Teams captions produce, so gate.ts feeds them to the SAME brain
+ *    (Nudger, cockpit, record, ledger, clash checks).
+ *  - `sendMessage` / `sendMessageReliably` mirror ChatProcedure, so every
+ *    nudge, reason-ask, clash-ask and steer posts into the Orvaly call.
+ *  - `run()` resolves when the call ends (or `stop()` is called).
+ */
+import { OrvalyClient } from './client';
+import { parseTranscript, isCallEnded, isNotTranscribing, resultText } from './parse';
+import type { FinishedCaptionLine } from '../../procedures/captions-procedure';
+
+export interface OrvalyMeetingOptions {
+    client: OrvalyClient;
+    onFinishedLine: (line: FinishedCaptionLine) => void;
+    /** Extra args for the listen tool, e.g. the one-time join code. */
+    listenArgs?: Record<string, unknown>;
+    pollMs?: number;
+    maxErrors?: number;
+    sleep?: (ms: number) => Promise<void>;
+    log?: (msg: string) => void;
+}
+
+export type OrvalyStatus = 'connecting' | 'listening' | 'not-transcribing' | 'ended' | 'stopped' | 'failed';
+
+export class OrvalyMeeting {
+    public status: OrvalyStatus = 'connecting';
+    public stats = { polls: 0, lines: 0, said: 0, errors: 0 };
+    private seen = new Set<string>();
+    private stopped = false;
+    private sleep: (ms: number) => Promise<void>;
+    private log: (msg: string) => void;
+
+    constructor(private o: OrvalyMeetingOptions) {
+        this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+        this.log = o.log ?? ((m) => console.log(`ORVALY >>> ${m}`));
+    }
+
+    stop() { this.stopped = true; if (this.status !== 'ended') this.status = 'stopped'; }
+
+    async sendMessage(text: string) {
+        await this.o.client.say(text);
+        this.stats.said++;
+    }
+
+    async sendMessageReliably(text: string, attempts = 3): Promise<boolean> {
+        for (let i = 0; i < attempts; i++) {
+            try { await this.sendMessage(text); return true; } catch (e: any) {
+                this.log(`say failed (attempt ${i + 1}): ${e?.message ?? e}`);
+                await this.sleep(1500);
+            }
+        }
+        return false;
+    }
+
+    /** Poll listen until the call ends, too many errors, or stop(). */
+    async run(): Promise<OrvalyStatus> {
+        let errors = 0;
+        let warnedNotTranscribing = false;
+        this.status = 'listening';
+        while (!this.stopped) {
+            try {
+                const res = await this.o.client.listen(this.o.listenArgs ?? {});
+                this.stats.polls++;
+                errors = 0;
+                if (isCallEnded(res)) { this.status = 'ended'; this.log('Orvaly reports the call has ended.'); break; }
+                if (isNotTranscribing(res)) {
+                    this.status = 'not-transcribing';
+                    if (!warnedNotTranscribing) {
+                        warnedNotTranscribing = true;
+                        this.log('Transcription is not running - ask the host to press record > Start.');
+                    }
+                } else {
+                    this.status = 'listening';
+                    for (const c of parseTranscript(res)) {
+                        if (this.seen.has(c.id)) continue;
+                        this.seen.add(c.id);
+                        this.stats.lines++;
+                        this.o.onFinishedLine({ speaker: c.speaker ?? 'Someone', text: c.text, ts: c.ts ?? new Date().toISOString() });
+                    }
+                }
+            } catch (e: any) {
+                errors++;
+                this.stats.errors++;
+                this.log(`listen error ${errors}: ${e?.message ?? e}`);
+                if (errors >= (this.o.maxErrors ?? 6)) { this.status = 'failed'; break; }
+                await this.sleep(Math.min(30_000, 1000 * 2 ** errors));
+                continue;
+            }
+            await this.sleep(this.o.pollMs ?? 2000);
+        }
+        return this.status;
+    }
+}
+
+export { resultText };

@@ -1,0 +1,52 @@
+import { createHash } from "node:crypto";
+import type { TranscriptChunk } from "./types";
+
+/** Pull text out of an MCP tool result (content blocks). */
+export function resultText(result: any): string {
+  const blocks = Array.isArray(result?.content) ? result.content : [];
+  return blocks.filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n");
+}
+
+function hash(s: string) {
+  return createHash("sha1").update(s).digest("hex").slice(0, 16);
+}
+
+function fromObject(o: any): TranscriptChunk | null {
+  const text = o?.text ?? o?.message ?? o?.content ?? o?.utterance;
+  if (typeof text !== "string" || !text.trim()) return null;
+  const speaker = o?.speaker ?? o?.speakerName ?? o?.name ?? o?.from ?? o?.author;
+  const ts = o?.ts ?? o?.timestamp ?? o?.time ?? o?.at;
+  const id = o?.id ?? o?.seq ?? hash(`${speaker ?? ""}|${ts ?? ""}|${text}`);
+  return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined };
+}
+
+/**
+ * ASSUMPTION: Orvaly's real output format is unpublished. This parser accepts
+ * (1) JSON array, (2) JSON object with segments/messages/transcript/events/lines,
+ * (3) plain lines like "Name: text". Replace once docs/orvaly-tools.md is real.
+ */
+export function parseTranscript(result: any): TranscriptChunk[] {
+  const raw = resultText(result).trim();
+  if (!raw) return [];
+  try {
+    const j = JSON.parse(raw);
+    const arr = Array.isArray(j) ? j : j?.segments ?? j?.messages ?? j?.transcript ?? j?.events ?? j?.lines ?? [j];
+    return (arr as any[]).map(fromObject).filter((x): x is TranscriptChunk => !!x);
+  } catch {
+    /* plain text */
+  }
+  return raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const m = line.match(/^(?:\[([^\]]+)\]\s*)?([^:]{1,40}):\s+(.+)$/);
+    const speaker = m?.[2];
+    const text = m ? m[3] : line;
+    return { id: hash(line), speaker, text, ts: m?.[1] };
+  });
+}
+
+/** Does the text say the call is over / not being transcribed? */
+export function isCallEnded(result: any): boolean {
+  return /call (has )?ended|meeting (has )?ended|not in a call/i.test(resultText(result));
+}
+export function isNotTranscribing(result: any): boolean {
+  return /not (being )?transcrib|transcription (has )?not started|recording (is )?paused/i.test(resultText(result));
+}
