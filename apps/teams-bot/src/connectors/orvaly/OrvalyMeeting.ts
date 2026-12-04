@@ -10,12 +10,19 @@
  *  - `run()` resolves when the call ends (or `stop()` is called).
  */
 import { OrvalyClient } from './client';
-import { parseTranscript, isCallEnded, isNotTranscribing, resultText, readSince } from './parse';
+import { parseTranscript, isCallEnded, isNotTranscribing, resultText, readSince, readAddressed, rawLineCount } from './parse';
 import type { FinishedCaptionLine } from '../../procedures/captions-procedure';
 
 export interface OrvalyMeetingOptions {
     client: OrvalyClient;
     onFinishedLine: (line: FinishedCaptionLine) => void;
+    /**
+     * Orvaly's stitched "said to the agent" sentence. Use it for requests
+     * like recap: the transcript may split "Clarus." from "can you recap"
+     * across two lines, so neither line alone names Clarus AND the request.
+     * NOT a transcript line - its words are already in the talk.
+     */
+    onAddressed?: (address: { id: string; by?: string; text: string }) => void;
     /** Extra args for the listen tool (the seat is added by the client). */
     listenArgs?: Record<string, unknown>;
     /**
@@ -42,6 +49,8 @@ export class OrvalyMeeting {
     private seen = new Set<string>();
     private stopped = false;
     private unreadWarnings = 0;
+    /** An address can come back on more than one listen; act on it once. */
+    private seenAddresses = new Set<string>();
     private sleep: (ms: number) => Promise<void>;
     private log: (msg: string) => void;
 
@@ -54,6 +63,12 @@ export class OrvalyMeeting {
 
     async sendMessage(text: string) {
         await this.o.client.say(text);
+        this.stats.said++;
+    }
+
+    /** Answer one address, threaded to it in Orvaly via reply_to. */
+    async reply(text: string, addressId: string) {
+        await this.o.client.say(text, { reply_to: addressId });
         this.stats.said++;
     }
 
@@ -86,6 +101,11 @@ export class OrvalyMeeting {
                 since = readSince(res) ?? since;
                 const raw = resultText(res);
                 if (this.o.debug) this.log(`raw listen #${this.stats.polls}: ${redactSeat(raw).slice(0, 800)}`);
+                const address = readAddressed(res);
+                if (address && !this.seenAddresses.has(address.id)) {
+                    this.seenAddresses.add(address.id);
+                    this.o.onAddressed?.(address);
+                }
                 if (isCallEnded(res)) { this.status = 'ended'; this.log('Orvaly reports the call has ended.'); break; }
                 if (isNotTranscribing(res)) {
                     this.status = 'not-transcribing';
@@ -98,7 +118,7 @@ export class OrvalyMeeting {
                     const chunks = parseTranscript(res);
                     // Lines came back but none could be read: Clarus would be
                     // deaf while looking healthy. Say so, loudly, a few times.
-                    if (!chunks.length && /"text"\s*:/.test(raw) && this.unreadWarnings < 3) {
+                    if (!chunks.length && rawLineCount(res) > 0 && this.unreadWarnings < 3) {
                         this.unreadWarnings++;
                         this.log(`WARNING: Orvaly sent lines Clarus could not read - run with ORVALY_DEBUG=1 to see them. ${redactSeat(raw).slice(0, 300)}`);
                     }

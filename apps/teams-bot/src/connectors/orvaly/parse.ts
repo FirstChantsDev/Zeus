@@ -80,6 +80,41 @@ export function readField(result: any, name: string): string | undefined {
   return m?.[1];
 }
 
+/**
+ * How many talk/chat lines a JSON reply carries, read or not - so "lines
+ * came but none could be read" counts real lines only. A bare text match
+ * also hit the `addressed` object's "text" and cried wolf (live, 4 Dec).
+ */
+export function rawLineCount(result: any): number {
+  try {
+    const j = JSON.parse(resultText(result).trim());
+    if (Array.isArray(j)) return j.length;
+    return ["talk", "chat", "lines", "segments", "messages", "transcript", "events", "items"]
+      .reduce((n, k) => n + (Array.isArray(j?.[k]) ? j[k].length : 0), 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Orvaly's own "this was said to the agent" signal. Orvaly stitches the
+ * address back together across transcript lines (live, 4 Dec: talk had
+ * "Clarus." and "Can you recap all the decisions..." as two lines, while
+ * `addressed.text` held the whole sentence). The `id` is what say_in_call's
+ * reply_to expects.
+ */
+export function readAddressed(result: any): { id: string; by?: string; text: string } | null {
+  try {
+    const a = JSON.parse(resultText(result).trim())?.addressed;
+    if (a && typeof a.id === "string" && typeof a.text === "string" && a.text.trim()) {
+      return { id: a.id, by: typeof a.by === "string" ? a.by : undefined, text: a.text.trim() };
+    }
+  } catch {
+    /* plain-text reply: no address */
+  }
+  return null;
+}
+
 /** The seat join_call hands back, to pass to every other call tool. */
 export const readSeat = (result: any) => readField(result, 'seat');
 
@@ -92,7 +127,7 @@ export const readSince = (result: any) => readField(result, 'since');
  * listen_call answers with `state`, `transcription` and `end_reason` (seen
  * live on 4 Dec: {"state":"admitted","transcription":"off","end_reason":null,...}).
  */
-function statusOf(result: any): { state?: string; transcription?: string; end_reason?: unknown } | null {
+function statusOf(result: any): { state?: string; transcription?: string; end_reason?: unknown; next?: string } | null {
   try {
     const j = JSON.parse(resultText(result).trim());
     return j && typeof j === "object" && !Array.isArray(j) ? j : null;
@@ -108,7 +143,10 @@ function statusOf(result: any): { state?: string; transcription?: string; end_re
  */
 export function isCallEnded(result: any): boolean {
   const s = statusOf(result);
-  if (s) return s.state === "ended" || s.state === "left" || (s.end_reason != null && s.end_reason !== "");
+  // Live end of call, 4 Dec: {"state":"ended","end_reason":"call_ended","next":"stop"}.
+  // `next: "stop"` is Orvaly telling the agent outright to stop listening.
+  if (s) return s.state === "ended" || s.state === "left" || s.next === "stop"
+    || (s.end_reason != null && s.end_reason !== "");
   return /call (has )?ended|meeting (has )?ended|not in a call/i.test(resultText(result));
 }
 export function isNotTranscribing(result: any): boolean {

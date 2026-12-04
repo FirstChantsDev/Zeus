@@ -428,17 +428,33 @@ const main = async () => {
 
     // One handler for every finished transcript line, whatever the platform:
     // cockpit transcript, audit trail, then the brain judges it.
+    // One recap per request. A single spoken "Clarus, recap" can arrive both
+    // as a transcript line and as Orvaly's stitched address, a listen apart,
+    // so a short cooldown stops the room getting it twice.
+    let lastRecapAt = 0;
+    const postRecap = (replyTo?: string) => {
+        if (!chat || Date.now() - lastRecapAt < 20_000) return;
+        lastRecapAt = Date.now();
+        const recap = buildRecap(conditions);
+        console.log(`RECAP >>> ${recap.replace(/\n/g, ' | ')}`);
+        record.log('nudge-sent', `Recap posted on request: ${recap}`, { text: recap, recap: true });
+        const chatNow = chat;
+        const meetingNow = orvaly;
+        nudgeQueue = nudgeQueue
+            .then(async () => {
+                if (replyTo && meetingNow) await meetingNow.reply(recap, replyTo);
+                else await chatNow.sendMessage(recap);
+            })
+            .catch((error) => console.error('Recap error:', error));
+    };
+
     const handleLine = (line: { speaker: string, text: string, ts: string }) => {
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
         // Orvaly: "Clarus, recap" answers straight from the board - no API
         // call, so it works even when the model is slow or unavailable.
-        if (PLATFORM === 'orvaly' && chat && isRecapRequest(line.text, CALL_NAME)) {
-            const recap = buildRecap(conditions);
-            console.log(`RECAP >>> ${recap.replace(/\n/g, ' | ')}`);
-            record.log('nudge-sent', `Recap posted on request: ${recap}`, { text: recap, recap: true });
-            const chatNow = chat;
-            nudgeQueue = nudgeQueue.then(async () => { await chatNow.sendMessage(recap); }).catch((error) => console.error('Recap error:', error));
+        if (PLATFORM === 'orvaly' && isRecapRequest(line.text, CALL_NAME)) {
+            postRecap();
         }
         if (!nudger) {
             return;
@@ -511,6 +527,12 @@ const main = async () => {
             onFinishedLine: (line) => {
                 console.log(`CAPTION >>> ${line.speaker}: ${line.text}`);
                 handleLine(line);
+            },
+            // Orvaly stitches "Clarus." + "can you recap..." back into one
+            // sentence even when the transcript splits them (live, 4 Dec).
+            onAddressed: (address) => {
+                console.log(`ADDRESSED >>> ${address.by ?? 'Someone'}: ${address.text}`);
+                if (isRecapRequest(address.text, CALL_NAME)) postRecap(address.id);
             },
         });
         orvaly = meeting;
