@@ -29,7 +29,7 @@ import { conditions, applyBrief } from './conditions';
 import { OrvalyClient } from './connectors/orvaly/client';
 import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
-import { isRecapRequest, buildRecap } from './connectors/orvaly/recap';
+import { isRecapRequest, asksForRecap, buildRecap } from './connectors/orvaly/recap';
 
 /**
  * Which meeting platform the agent joins. 'teams' (default) is the original
@@ -532,7 +532,7 @@ const main = async () => {
             // sentence even when the transcript splits them (live, 4 Dec).
             onAddressed: (address) => {
                 console.log(`ADDRESSED >>> ${address.by ?? 'Someone'}: ${address.text}`);
-                if (isRecapRequest(address.text, CALL_NAME)) postRecap(address.id);
+                if (asksForRecap(address.text)) postRecap(address.id);
             },
         });
         orvaly = meeting;
