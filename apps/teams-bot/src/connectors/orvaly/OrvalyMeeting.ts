@@ -75,9 +75,12 @@ export class OrvalyMeeting {
         this.stats.said++;
     }
 
-    /** Answer one address, threaded to it in Orvaly via reply_to. */
-    async reply(text: string, addressId: string) {
-        await this.o.client.say(text, { reply_to: addressId });
+    /**
+     * Answer something a person asked: ahead of any waiting non-urgent post,
+     * and threaded to Orvaly's address via reply_to when there is one.
+     */
+    async answer(text: string, addressId?: string) {
+        await this.o.client.say(text, addressId ? { reply_to: addressId } : {}, true);
         this.stats.said++;
     }
 

@@ -116,12 +116,42 @@ export class OrvalyClient {
         return this.callTool(this.toolNames().listen, this.withSeat(args));
     }
 
-    /** Rate limited: waits rather than flooding the call. */
-    async say(text: string, extra: Record<string, unknown> = {}) {
-        const wait = this.limiter.waitMs();
-        if (wait > 0) await this.sleep(wait);
-        this.limiter.record();
-        return this.callTool(this.toolNames().say, this.withSeat({ text, ...extra }));
+    /**
+     * Rate limited: Orvaly allows 6 posts a minute, so posts queue rather
+     * than flood the call, and go out one at a time. `urgent` is for answers
+     * to something a person just asked (a recap, a ledger answer, "Done: now
+     * tracking..."): they go ahead of every waiting non-urgent post. In a
+     * busy rehearsal the brain's own optional questions had used the
+     * minute's budget, and the owner's confirmations waited behind them.
+     * Nothing is dropped - non-urgent posts just wait their turn.
+     */
+    say(text: string, extra: Record<string, unknown> = {}, urgent = false): Promise<unknown> {
+        return new Promise((resolve, reject) => {
+            const job = { run: () => this.callTool(this.toolNames().say, this.withSeat({ text, ...extra })), urgent, resolve, reject };
+            const firstNormal = urgent ? this.pending.findIndex((j) => !j.urgent) : -1;
+            if (firstNormal >= 0) this.pending.splice(firstNormal, 0, job);
+            else this.pending.push(job);
+            void this.pump();
+        });
+    }
+    private pending: Array<{ run: () => Promise<unknown>, urgent: boolean, resolve: (v: unknown) => void, reject: (e: unknown) => void }> = [];
+    private pumping = false;
+
+    private async pump() {
+        if (this.pumping) return;
+        this.pumping = true;
+        try {
+            while (this.pending.length) {
+                const wait = this.limiter.waitMs();
+                // After waiting, pick again: an urgent post may have arrived meanwhile.
+                if (wait > 0) { await this.sleep(wait); continue; }
+                const job = this.pending.shift()!;
+                this.limiter.record();
+                try { job.resolve(await job.run()); } catch (e) { job.reject(e); }
+            }
+        } finally {
+            this.pumping = false;
+        }
     }
 
     /** Give the seat up. Never throws - shutdown must not fail on it. */

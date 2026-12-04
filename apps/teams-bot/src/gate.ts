@@ -448,17 +448,17 @@ const main = async () => {
     // cockpit transcript, audit trail, then the brain judges it.
     // Every answer to a request in the call goes through here: as a reply
     // to Orvaly's address when there is one (unless ORVALY_REPLY_TO=off),
-    // otherwise as a plain post. Queued behind the brain so posts never race.
-    const postToCall = (text: string, replyTo?: string) => {
+    // otherwise as a plain post. Answers are URGENT: Orvaly allows 6 posts a
+    // minute, and the client sends an answer ahead of the brain's own waiting
+    // posts - in a busy rehearsal "Done: now tracking..." otherwise waited
+    // behind optional "For the log, what's the reason...?" questions. Sent
+    // straight to the client, whose single queue keeps everything in order.
+    const postToCall = (text: string, replyTo?: string, urgent = true) => {
         if (!chat) return;
-        const chatNow = chat;
-        const meetingNow = orvaly;
-        nudgeQueue = nudgeQueue
-            .then(async () => {
-                if (replyTo && meetingNow && REPLY_THREADED) await meetingNow.reply(text, replyTo);
-                else await chatNow.sendMessage(text);
-            })
-            .catch((error) => console.error('Post error:', error));
+        const sent = orvaly && urgent
+            ? orvaly.answer(text, REPLY_THREADED ? replyTo : undefined)
+            : chat.sendMessage(text);
+        void Promise.resolve(sent).catch((error) => console.error('Post error:', error));
     };
 
     // One answer per request. A single spoken request can arrive both as a
@@ -581,7 +581,7 @@ const main = async () => {
                 record.log('ledger-flagged', `${line.speaker} said something the ledger has moved past ("${flag.statement}"): ${flag.message}`, {
                     said: line.text, speaker: line.speaker, entryId: flag.entryId, text: flag.message,
                 });
-                postToCall(flag.message);
+                postToCall(flag.message, undefined, false); // unasked: waits behind answers
             })
             .catch((error) => console.error('Ledger flag error:', error))
             .finally(() => { flagChecksInFlight--; });
