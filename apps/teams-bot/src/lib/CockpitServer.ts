@@ -82,7 +82,11 @@ export type Brief = {
 /** A live board change made from the cockpit (edit an existing condition, or add one) */
 export type ConditionChange =
     | { kind: 'edited', id: string, before: string, after: string, reopened: boolean }
-    | { kind: 'added', id: string, label: string };
+    | { kind: 'added', id: string, label: string }
+    | { kind: 'removed', id: string, label: string, status: string };
+
+/** One change to the board, from the cockpit or from the owner in the call. */
+export type ConditionOp = { op: 'edit' | 'add' | 'remove', id?: string, label?: string };
 
 /** Phase 5: one moment the room named the owner in a way that needs them */
 export type MentionRecord = {
@@ -750,63 +754,79 @@ export class CockpitServer {
                 res.writeHead(code, { 'content-type': 'application/json' });
                 res.end(JSON.stringify(payload));
             };
-            if (!this.briefed) {
-                answer(409, { ok: false, error: 'Brief the agent first.' });
-                return;
-            }
             try {
                 const parsed = JSON.parse(body) as { op?: unknown, id?: unknown, label?: unknown };
-                const label = typeof parsed.label === 'string' ? parsed.label.trim() : '';
-                if (!label) {
-                    answer(400, { ok: false, error: 'The condition needs some words.' });
-                    return;
-                }
-                if (parsed.op === 'edit') {
-                    const condition = this.conditions.find((c) => c.id === parsed.id);
-                    if (!condition) {
-                        answer(404, { ok: false, error: 'No such condition.' });
-                        return;
-                    }
-                    const before = condition.label;
-                    if (before === label) {
-                        answer(200, { ok: true }); // nothing changed - no event, no re-judge
-                        return;
-                    }
-                    const reopened = condition.status !== 'open'; // closed OR held (Phase 18)
-                    condition.label = label;
-                    if (reopened) {
-                        condition.status = 'open';
-                        condition.nudges = 0;
-                        delete condition.heldOn; delete condition.rationale; delete condition.rationaleEvidence; delete condition.rationaleAsked;
-                        delete condition.note;
-                        delete condition.why;
-                        delete condition.evidence;
-                    }
-                    console.log(`CONDITION EDITED >>> ${condition.id}: "${before}" → "${label}"${reopened ? ' (reopened)' : ''}`);
-                    this.onConditionsChanged({ kind: 'edited', id: condition.id, before, after: label, reopened });
-                    answer(200, { ok: true });
-                } else if (parsed.op === 'add') {
-                    if (this.conditions.length >= MAX_CONDITIONS) {
-                        answer(400, { ok: false, error: `The board is full - the agent tracks at most ${MAX_CONDITIONS} conditions.` });
-                        return;
-                    }
-                    // Next free cN id (ids are never reused within a meeting).
-                    const nextIndex = this.conditions.reduce((max, c) => {
-                        const n = /^c(\d+)$/.exec(c.id);
-                        return n ? Math.max(max, Number(n[1]) + 1) : max;
-                    }, this.conditions.length);
-                    const condition: Condition = { id: `c${nextIndex}`, label, status: 'open', nudges: 0 };
-                    this.conditions.push(condition);
-                    console.log(`CONDITION ADDED >>> ${condition.id}: "${label}"`);
-                    this.onConditionsChanged({ kind: 'added', id: condition.id, label });
-                    answer(200, { ok: true });
-                } else {
-                    answer(400, { ok: false, error: 'op must be "edit" or "add"' });
-                }
+                const result = this.changeCondition({
+                    op: parsed.op as ConditionOp['op'],
+                    id: typeof parsed.id === 'string' ? parsed.id : undefined,
+                    label: typeof parsed.label === 'string' ? parsed.label : undefined,
+                });
+                if (result.ok) answer(200, { ok: true });
+                else answer(result.status, { ok: false, error: result.error });
             } catch {
                 answer(400, { ok: false, error: 'body must be JSON' });
             }
         });
+    }
+
+    /**
+     * Change the board mid-call - the ONE place it happens, whether the owner
+     * used the cockpit (POST /conditions) or told Clarus in the call.
+     *   edit:   rewords a condition. Editing a CLOSED or held one reopens it
+     *           for re-evaluation with a fresh slate (note/why/evidence
+     *           cleared, nudge count reset so it doesn't flag NEEDS YOU).
+     *   add:    adds a condition, up to MAX_CONDITIONS.
+     *   remove: takes a condition off the board. Spliced IN PLACE - the
+     *           Nudger holds this same array. Its id is never reused.
+     * onConditionsChanged lets the bot audit-log it and re-judge at once.
+     */
+    public changeCondition(change: ConditionOp): { ok: true } | { ok: false, status: number, error: string } {
+        if (!this.briefed) return { ok: false, status: 409, error: 'Brief the agent first.' };
+        const label = (change.label ?? '').trim();
+        if (change.op === 'remove') {
+            const index = this.conditions.findIndex((c) => c.id === change.id);
+            if (index < 0) return { ok: false, status: 404, error: 'No such condition.' };
+            const [removed] = this.conditions.splice(index, 1);
+            console.log(`CONDITION REMOVED >>> ${removed.id}: "${removed.label}"`);
+            this.onConditionsChanged({ kind: 'removed', id: removed.id, label: removed.label, status: removed.status });
+            return { ok: true };
+        }
+        if (!label) return { ok: false, status: 400, error: 'The condition needs some words.' };
+        if (change.op === 'edit') {
+            const condition = this.conditions.find((c) => c.id === change.id);
+            if (!condition) return { ok: false, status: 404, error: 'No such condition.' };
+            const before = condition.label;
+            if (before === label) return { ok: true }; // nothing changed - no event, no re-judge
+            const reopened = condition.status !== 'open'; // closed OR held (Phase 18)
+            condition.label = label;
+            if (reopened) {
+                condition.status = 'open';
+                condition.nudges = 0;
+                delete condition.heldOn; delete condition.rationale; delete condition.rationaleEvidence; delete condition.rationaleAsked;
+                delete condition.note;
+                delete condition.why;
+                delete condition.evidence;
+            }
+            console.log(`CONDITION EDITED >>> ${condition.id}: "${before}" → "${label}"${reopened ? ' (reopened)' : ''}`);
+            this.onConditionsChanged({ kind: 'edited', id: condition.id, before, after: label, reopened });
+            return { ok: true };
+        }
+        if (change.op === 'add') {
+            if (this.conditions.length >= MAX_CONDITIONS) {
+                return { ok: false, status: 400, error: `The board is full - the agent tracks at most ${MAX_CONDITIONS} conditions.` };
+            }
+            // Next free cN id (ids are never reused within a meeting).
+            const nextIndex = this.conditions.reduce((max, c) => {
+                const n = /^c(\d+)$/.exec(c.id);
+                return n ? Math.max(max, Number(n[1]) + 1) : max;
+            }, this.conditions.length);
+            const condition: Condition = { id: `c${nextIndex}`, label, status: 'open', nudges: 0 };
+            this.conditions.push(condition);
+            console.log(`CONDITION ADDED >>> ${condition.id}: "${label}"`);
+            this.onConditionsChanged({ kind: 'added', id: condition.id, label });
+            return { ok: true };
+        }
+        return { ok: false, status: 400, error: 'op must be "edit", "add" or "remove"' };
     }
 
     /** Reads the page from disk on every request, so page edits show up on refresh without restarting the bot */

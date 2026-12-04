@@ -51,6 +51,15 @@ export class OrvalyMeeting {
     private unreadWarnings = 0;
     /** An address can come back on more than one listen; act on it once. */
     private seenAddresses = new Set<string>();
+    /** Everyone Orvaly has marked `from: "guest"` - outside the owner's business. */
+    private guests = new Set<string>();
+
+    /**
+     * Whether a speaker is a guest. Only by what Orvaly has said so far: a
+     * name never seen as a guest counts as team. An address carries only the
+     * name, so this is how an ask gets matched to the asker's own lines.
+     */
+    isGuest(name: string | undefined) { return Boolean(name) && this.guests.has(name!.toLowerCase()); }
     private sleep: (ms: number) => Promise<void>;
     private log: (msg: string) => void;
 
@@ -101,6 +110,10 @@ export class OrvalyMeeting {
                 since = readSince(res) ?? since;
                 const raw = resultText(res);
                 if (this.o.debug) this.log(`raw listen #${this.stats.polls}: ${redactSeat(raw).slice(0, 800)}`);
+                const chunks = parseTranscript(res);
+                // Before the address: a guest whose first words ARE the ask
+                // arrives in this same reply, and must already count as a guest.
+                for (const c of chunks) if (c.origin === 'guest' && c.speaker) this.guests.add(c.speaker.toLowerCase());
                 const address = readAddressed(res);
                 if (address && !this.seenAddresses.has(address.id)) {
                     this.seenAddresses.add(address.id);
@@ -115,7 +128,6 @@ export class OrvalyMeeting {
                     }
                 } else {
                     this.status = 'listening';
-                    const chunks = parseTranscript(res);
                     // Lines came back but none could be read: Clarus would be
                     // deaf while looking healthy. Say so, loudly, a few times.
                     if (!chunks.length && rawLineCount(res) > 0 && this.unreadWarnings < 3) {

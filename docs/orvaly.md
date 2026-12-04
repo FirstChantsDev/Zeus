@@ -49,6 +49,20 @@ All commands use `npx tsx` as in the rest of the repo. If you ever see "require 
 
 **Fallback if Clarus only hears when addressed:** do steps 1 and 3, and use the call to ask the founder for full-meeting listening, which is what Clarus needs for steps 2 and 4.
 
+## Asking Clarus things in the call
+
+Say Clarus's name, then the request. Orvaly passes Clarus the whole sentence even when the transcript splits it.
+
+| Say | Who can | Clarus |
+| --- | --- | --- |
+| "Clarus, recap" / "sum up" / "where are we" / "what have we decided so far" | Anyone | Posts where every condition in **this** meeting stands. No AI call, so it's instant |
+| "Clarus, what did we decide about the vendor?" / "why did we move the go-live?" / "…last time" | Your team | Answers **from the ledger only** (every past meeting for the briefed project), with who agreed it and when. Says so when there's no decision on record; never guesses. A guest gets "Sorry, I can only share past decisions with [owner]'s team" |
+| "Clarus, add a condition that…" / "change the vendor one to…" / "drop the DPA condition" | **The owner only**: the name in the brief | Makes the change exactly as the cockpit would (same audit trail, same re-judging) and confirms it. If it can't tell which condition was meant, it asks; it never guesses. Anyone else gets "Only [owner] can change what I'm tracking." "Mark that closed" is not a change to the list: the room decides |
+
+**Proactive flag.** When someone states something the ledger has since moved past ("legal is planning around the 14th" when a later meeting moved go-live to the 21st), Clarus says so: *"Heads up: on 4 Dec the Atlas go-live was moved to 21 October, agreed by Maya. Is that still the plan?"* It stays quiet when the line agrees with the record, when someone is **making** a new decision (that's the clash question's job), and whenever it's unsure. It raises each ledger entry at most once per meeting, together with the clash question. A free word match screens every line first, so only likely lines cost an AI call. Off switch: `CLARUS_LEDGER_FLAG=off`.
+
+All of this needs a **project** in the brief: the ledger is searched within that project only.
+
 ## Settings
 
 | Setting | Meaning |
@@ -58,6 +72,10 @@ All commands use `npx tsx` as in the rest of the repo. If you ever see "require 
 | `ORVALY_JOIN_CODE` | The one-time "Bring my agent" code, passed to `join_call` to get the seat. Required for a real call |
 | `ORVALY_LISTEN_TOOL`, `ORVALY_SAY_TOOL`, `ORVALY_JOIN_TOOL`, `ORVALY_LEAVE_TOOL` | Override the tool names if Orvaly renames them |
 | `ORVALY_POLL_MS` | Pause between listens (default 2000) |
+| `CLARUS_LEDGER_FLAG` | `off` stops the proactive "that's been updated" flag (default on) |
+| `ORVALY_REPLY_TO` | `off` posts answers plainly in the call chat instead of as a reply to the request (default on) |
+| `CLARUS_COCKPIT_PORT` | Move the cockpit off 4300 (e.g. when another one is running) |
+| `LEDGER_DIR`, `ZEUS_RECORDS_DIR` | Point the ledger and the meeting records somewhere else, e.g. a throwaway folder for a test run |
 | `ORVALY_WAIT_S` | How long each listen waits at Orvaly, 1-50 seconds (default 5). Orvaly returns the moment someone says "Clarus", but ordinary lines only come back when the wait ends - so a long wait leaves the cockpit that far behind the room |
 | `ORVALY_MCP_URL` | Point at the rehearsal server instead of real Orvaly |
 | `ORVALY_TOKEN_FILE` | Where the sign-in is stored (default `~/.clarus/orvaly-token.json`) |
@@ -66,6 +84,6 @@ All commands use `npx tsx` as in the rest of the repo. If you ever see "require 
 
 - `apps/teams-bot/src/connectors/orvaly/`: `auth.ts` (sign-in and refresh), `client.ts` (connector), `OrvalyMeeting.ts` (listen loop plus say, in the same shape as the Teams captions and chat), `parse.ts` (reads Orvaly's replies: JSON or "Name: text"), `recap.ts`, `rateLimiter.ts` (max 6 messages a minute, 3 seconds apart).
 - `apps/teams-bot/src/gate.ts`: `CLARUS_PLATFORM=orvaly` skips the browser and runs the Orvaly path. Teams is unchanged; both now share one line handler.
-- `apps/teams-bot/src/orvaly-login.ts`, `apps/teams-bot/src/orvaly-rehearsal.ts`. The rehearsal server offers the **real** tool names and the seat flow (`join_call`, `listen_call`, `say_in_call`, `leave_call`), so rehearsing exercises the same code path as a live call.
+- `apps/teams-bot/src/orvaly-login.ts`, `apps/teams-bot/src/orvaly-rehearsal.ts`. The rehearsal server offers the **real** tool names and the seat flow (`join_call`, `listen_call`, `say_in_call`, `leave_call`), so rehearsing exercises the same code path as a live call. Like Orvaly, it also returns `addressed` for lines naming Clarus, and marks guests `from: "guest"`. `--script features` plays the ledger-in-the-call script: run it after an Atlas run, brief owner **Maya**, project **Atlas**.
 
 Note on `npx tsx`: on this machine it fails with "`__dirname` is not defined" (the same ESM quirk as "require is not defined"). Use `node -r tsx/cjs` in place of `npx tsx` for every command here.

@@ -4,6 +4,8 @@ export interface TranscriptChunk {
     speaker?: string;
     text: string;
     ts?: string;     // ISO time if available
+    /** Orvaly's `from`: "team", or "guest" for someone outside the business */
+    origin?: string;
 }
 
 export interface ToolNames {

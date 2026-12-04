@@ -27,7 +27,8 @@ function fromObject(o: any): TranscriptChunk | null {
     ? new Date(Number(rawTs)).toISOString()
     : rawTs;
   const id = o?.id ?? o?.seq ?? hash(`${speaker ?? ""}|${ts ?? ""}|${text}`);
-  return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined };
+  const origin = typeof o?.from === "string" ? o.from.toLowerCase() : undefined;
+  return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined, origin };
 }
 
 /**

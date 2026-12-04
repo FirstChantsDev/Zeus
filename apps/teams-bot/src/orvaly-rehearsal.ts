@@ -36,10 +36,35 @@ export const ATLAS_SCRIPT: Array<[string, string]> = [
     ['Maya', 'Clarus, recap.'],
 ];
 
+/**
+ * The ledger-in-the-call features. Run it AFTER the Atlas script has put
+ * earlier decisions in the ledger, and brief it with owner "Maya", project
+ * "Atlas". A third column of 'guest' marks someone from outside the business,
+ * as Orvaly does with from: "guest".
+ */
+export const FEATURES_SCRIPT: Array<[string, string, 'guest'?]> = [
+    ['Maya', 'Morning all. Quick check-in on Atlas before the launch.'],
+    // Restates the go-live the ledger has since moved: the proactive flag.
+    ['Laura', 'Legal is planning everything around the 14th of October go-live.'],
+    // Agrees with the ledger: must stay quiet.
+    ['Maya', 'And Meridian is still our payments vendor.'],
+    // A question for the ledger, from the team.
+    ['Maya', 'Clarus, why did we move the go-live?'],
+    // The same kind of question from a guest: declined.
+    ['Priya', 'Clarus, what did we decide on payments?', 'guest'],
+    // Not the owner: declined.
+    ['Laura', 'Clarus, add a condition for the budget sign-off.'],
+    // The owner: add, edit, remove.
+    ['Maya', 'Clarus, add a condition that we need approval from senior leaders.'],
+    ['Maya', 'Clarus, change the vendor one to vendor for payments and maintenance.'],
+    ['Maya', 'Clarus, drop the DPA condition.'],
+    ['Maya', 'Clarus, recap.'],
+];
+
 /** The stand-in seat join_call hands back, exactly as the real one does. */
 const SEAT = 'rehearsal-seat';
 
-export async function startRehearsal(opts: { port?: number, gapMs?: number, endAfter?: boolean, script?: Array<[string, string]>, log?: (m: string) => void } = {}) {
+export async function startRehearsal(opts: { port?: number, gapMs?: number, endAfter?: boolean, script?: Array<[string, string, 'guest'?]>, log?: (m: string) => void } = {}) {
     const script = opts.script ?? ATLAS_SCRIPT;
     const gapMs = opts.gapMs ?? 4000;
     const log = opts.log ?? ((m: string) => console.log(m));
@@ -64,10 +89,16 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
             if (delivered >= script.length && opts.endAfter) {
                 return { content: [{ type: 'text' as const, text: 'The call has ended.' }] };
             }
-            const batch = script.slice(delivered, due).map(([speaker, text]) => ({ id: `r${nextId++}`, speaker, text, ts: new Date().toISOString() }));
+            const batch = script.slice(delivered, due).map(([speaker, text, origin]) => ({
+                id: `r${nextId++}`, who: speaker, from: origin === 'guest' ? 'guest' : 'team', text, ts: new Date().toISOString(),
+            }));
             delivered = Math.max(delivered, due);
-            for (const b of batch) log(`  ${b.speaker}: ${b.text}`);
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ lines: batch, since: `s${delivered}` }) }] };
+            for (const b of batch) log(`  ${b.who}${b.from === 'guest' ? ' (guest)' : ''}: ${b.text}`);
+            // Like real Orvaly, a line said to the agent ALSO comes back as
+            // `addressed` - so the rehearsal proves Clarus answers it once.
+            const said = [...batch].reverse().find((b) => /\bclarus\b/i.test(b.text));
+            const addressed = said ? { id: `addr_${said.id}`, by: said.who, text: said.text } : null;
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ addressed, talk: batch, chat: [], since: `s${delivered}` }) }] };
         });
         s.tool('say_in_call', 'Say in a call (rehearsal)', { seat: z.string(), text: z.string() }, async ({ text }: { text: string }) => {
             said.push(text);
@@ -98,7 +129,10 @@ if (require.main === module) {
     const args = process.argv.slice(2);
     const gi = args.indexOf('--gap');
     const gapMs = gi >= 0 ? Number(args[gi + 1]) * 1000 : 4000;
-    void startRehearsal({ gapMs, endAfter: args.includes('--end') }).then(({ url }) => {
+    // --script features: the ledger-in-the-call run (after an Atlas run).
+    const si = args.indexOf('--script');
+    const script = si >= 0 && args[si + 1] === 'features' ? FEATURES_SCRIPT : ATLAS_SCRIPT;
+    void startRehearsal({ gapMs, endAfter: args.includes('--end'), script }).then(({ url }) => {
         console.log(`Rehearsal Orvaly call on ${url} - the script starts when Clarus first listens.\n`);
     });
 }

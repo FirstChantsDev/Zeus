@@ -29,7 +29,8 @@ import { conditions, applyBrief } from './conditions';
 import { OrvalyClient } from './connectors/orvaly/client';
 import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
-import { isRecapRequest, asksForRecap, buildRecap } from './connectors/orvaly/recap';
+import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion } from './connectors/orvaly/recap';
+import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 
 /**
  * Which meeting platform the agent joins. 'teams' (default) is the original
@@ -40,6 +41,17 @@ import { isRecapRequest, asksForRecap, buildRecap } from './connectors/orvaly/re
 const PLATFORM = (process.env.CLARUS_PLATFORM ?? 'teams').toLowerCase();
 /** The name people say to address the agent in an Orvaly call. */
 const CALL_NAME = process.env.CLARUS_CALL_NAME ?? 'Clarus';
+/**
+ * The proactive "that's been updated since" flag (Orvaly). On unless
+ * CLARUS_LEDGER_FLAG=off - the switch to throw if it misbehaves mid-demo.
+ */
+const LEDGER_FLAG = (process.env.CLARUS_LEDGER_FLAG ?? 'on').toLowerCase() !== 'off';
+/**
+ * Answers to a request go out as a reply to it (Orvaly's reply_to). If
+ * Orvaly turns out to tuck replies away, ORVALY_REPLY_TO=off posts them
+ * plainly in the call chat instead.
+ */
+const REPLY_THREADED = (process.env.ORVALY_REPLY_TO ?? 'on').toLowerCase() !== 'off';
 
 /** What every platform's chat must offer: Teams ChatProcedure and OrvalyMeeting both do. */
 type MeetingChat = {
@@ -229,7 +241,8 @@ const main = async () => {
                     Ledger.list({ project: ledgerProject }).entries,
                     apiKey,
                 ).then(async (clash) => {
-                    if (!clash) return;
+                    if (!clash || ledgerRaised.has(clash.earlierId)) return;
+                    ledgerRaised.add(clash.earlierId);
                     console.log(`CLASH ASK >>> (${id}) ${clash.message}`);
                     cockpit.addNudge({ text: clash.message, conditionId: id });
                     record.log('clash-asked', `Asked the room about a clash with an earlier decision ("${clash.earlierStatement}"): ${clash.message}`, { conditionId: id, earlierId: clash.earlierId, text: clash.message });
@@ -264,6 +277,9 @@ const main = async () => {
     let ownerName = '';
     // Phase 18 M4: the brief's project - which ledger entries a closing decision is checked against.
     let ledgerProject = '';
+    // A ledger entry is raised in the call at most ONCE a meeting, by
+    // whichever check gets there first: the closure clash or the proactive flag.
+    const ledgerRaised = new Set<string>();
 
     // Phase 10: where the agent actually goes - resolved at brief time
     // (calendar pick > pasted link > launch argument).
@@ -364,6 +380,8 @@ const main = async () => {
         onConditionsChanged: (change) => {
             if (change.kind === 'edited') {
                 record.log('condition-edited', `Condition ${change.id} edited: "${change.before}" → "${change.after}"${change.reopened ? ' (was closed - reopened for re-evaluation)' : ''}`, { ...change });
+            } else if (change.kind === 'removed') {
+                record.log('condition-removed', `Condition removed mid-call: "${change.label}" (was ${change.status})`, { ...change });
             } else {
                 record.log('condition-added', `Condition added mid-call: "${change.label}"`, { ...change });
             }
@@ -428,9 +446,24 @@ const main = async () => {
 
     // One handler for every finished transcript line, whatever the platform:
     // cockpit transcript, audit trail, then the brain judges it.
-    // One recap per request. A single spoken "Clarus, recap" can arrive both
-    // as a transcript line and as Orvaly's stitched address, a listen apart,
-    // so a short cooldown stops the room getting it twice.
+    // Every answer to a request in the call goes through here: as a reply
+    // to Orvaly's address when there is one (unless ORVALY_REPLY_TO=off),
+    // otherwise as a plain post. Queued behind the brain so posts never race.
+    const postToCall = (text: string, replyTo?: string) => {
+        if (!chat) return;
+        const chatNow = chat;
+        const meetingNow = orvaly;
+        nudgeQueue = nudgeQueue
+            .then(async () => {
+                if (replyTo && meetingNow && REPLY_THREADED) await meetingNow.reply(text, replyTo);
+                else await chatNow.sendMessage(text);
+            })
+            .catch((error) => console.error('Post error:', error));
+    };
+
+    // One answer per request. A single spoken request can arrive both as a
+    // transcript line and as Orvaly's stitched address, a listen apart, so
+    // each kind of request has a short cooldown.
     let lastRecapAt = 0;
     const postRecap = (replyTo?: string) => {
         if (!chat || Date.now() - lastRecapAt < 20_000) return;
@@ -438,23 +471,133 @@ const main = async () => {
         const recap = buildRecap(conditions);
         console.log(`RECAP >>> ${recap.replace(/\n/g, ' | ')}`);
         record.log('nudge-sent', `Recap posted on request: ${recap}`, { text: recap, recap: true });
-        const chatNow = chat;
-        const meetingNow = orvaly;
-        nudgeQueue = nudgeQueue
-            .then(async () => {
-                if (replyTo && meetingNow) await meetingNow.reply(recap, replyTo);
-                else await chatNow.sendMessage(recap);
+        postToCall(recap, replyTo);
+    };
+
+    // "Clarus, what did we decide about the vendor?" - answered ONLY from the
+    // ledger, never guessed. Team only: the ledger holds every decision for
+    // the project, so someone Orvaly marks as a guest is politely declined.
+    // A request said once can arrive twice - as Orvaly's address AND as a
+    // transcript line. The two carry the SAME words, or one is a fragment of
+    // the other (live, 4 Dec: the address "Clarus. Can you recap all the
+    // decisions..." and the line "Can you recap all the decisions..."). So a
+    // repeat is the same person, within seconds, with overlapping words -
+    // never just "the same person again": three different instructions in a
+    // row must all be carried out.
+    const recentRequests: Array<{ speaker: string, words: string, at: number }> = [];
+    const isRepeat = (speaker: string | undefined, text: string) => {
+        const who = (speaker ?? '').toLowerCase();
+        const words = text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const now = Date.now();
+        const repeat = Boolean(words) && recentRequests.some((r) => r.speaker === who && now - r.at < 12_000
+            && Boolean(r.words) && (r.words.includes(words) || words.includes(r.words)));
+        recentRequests.push({ speaker: who, words, at: now });
+        while (recentRequests.length > 20) recentRequests.shift();
+        return repeat;
+    };
+
+    const answerLedgerQuestion = (question: string, asker: string | undefined, replyTo?: string) => {
+        if (!chat || isRepeat(asker, question)) return;
+        if (orvaly?.isGuest(asker)) {
+            console.log(`LEDGER ASK >>> declined: ${asker} is a guest`);
+            record.log('ledger-asked', `${asker} (guest) asked about past decisions - declined: "${question}"`, { question, asker, guest: true });
+            postToCall(`[CLARUS] Sorry, I can only share past decisions with ${ownerName || "the organiser"}'s team.`, replyTo);
+            return;
+        }
+        if (!apiKey) return;
+        const asked = ledgerQuestion(question, CALL_NAME);
+        console.log(`LEDGER ASK >>> ${asker ?? 'Someone'}: ${asked}`);
+        void Ledger.ask(asked, { project: ledgerProject, apiKey })
+            .then((result) => {
+                const answer = result.ok ? result.answer : 'I could not reach the decision ledger just now.';
+                const text = `[CLARUS] ${answer}`.slice(0, 1200);
+                console.log(`LEDGER ANSWER >>> ${text}`);
+                record.log('ledger-asked', `${asker ?? 'Someone'} asked: "${asked}" - ${answer}`, {
+                    question: asked, asker: asker ?? null, answered: result.ok && result.answered,
+                    cited: result.ok ? result.cited.map((e) => e.id) : [], text,
+                });
+                postToCall(text, replyTo);
             })
-            .catch((error) => console.error('Recap error:', error));
+            .catch((error) => console.error('Ledger ask error:', error));
+    };
+
+    // The owner telling Clarus to add, change or remove a condition. OWNER
+    // ONLY and only on an explicit instruction; it goes through the SAME
+    // change the cockpit makes, so the board, audit trail and re-judging
+    // behave exactly as a cockpit edit.
+    const handleInstruction = (text: string, speaker: string | undefined, replyTo?: string) => {
+        if (!chat || isRepeat(speaker, text)) return;
+        if (!isOwner(speaker, ownerName) || orvaly?.isGuest(speaker)) {
+            console.log(`INSTRUCTION >>> declined: ${speaker ?? 'someone'} is not the owner (${ownerName || 'no owner in the brief'})`);
+            record.log('owner-instruction', `${speaker ?? 'Someone'} asked to change the conditions - declined, not the owner: "${text}"`, { text, speaker: speaker ?? null, declined: true });
+            postToCall(`[CLARUS] Only ${ownerName || 'the organiser'} can change what I'm tracking.`, replyTo);
+            return;
+        }
+        if (!apiKey) return;
+        void interpretInstruction(text, conditions, apiKey)
+            .then((instruction) => {
+                if (instruction.op === 'none') {
+                    console.log(`INSTRUCTION >>> no change: "${text}"`);
+                    if (instruction.reply) postToCall(instruction.reply, replyTo);
+                    return;
+                }
+                // The same words can arrive twice (address + line): never add a duplicate.
+                if (instruction.op === 'add' && conditions.some((c) => c.label.toLowerCase() === instruction.label.toLowerCase())) return;
+                const result = cockpit.changeCondition(instruction);
+                const reply = result.ok ? instruction.reply : `[CLARUS] I couldn't: ${result.error}`;
+                console.log(`INSTRUCTION >>> ${instruction.op}${'id' in instruction ? ` ${instruction.id}` : ''}${'label' in instruction ? ` "${instruction.label}"` : ''}: ${result.ok ? 'done' : result.error}`);
+                record.log('owner-instruction', `${speaker} told Clarus to ${instruction.op} a condition: "${text}" - ${result.ok ? 'done' : result.error}`, { text, speaker, op: instruction.op, ok: result.ok });
+                postToCall(reply, replyTo);
+            })
+            .catch((error) => console.error('Instruction error:', error));
+    };
+
+    // Route one sentence said TO Clarus. The ledger question is checked first
+    // so "what did we change on the vendor?" is never read as an instruction.
+    const handleRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
+        const request = classifyRequest(text);
+        if (request === 'ledger') { answerLedgerQuestion(text, speaker, replyTo); return true; }
+        if (looksLikeInstruction(text)) { handleInstruction(text, speaker, replyTo); return true; }
+        if (request === 'recap') { postRecap(replyTo); return true; }
+        return false;
+    };
+
+    // Someone restates a decision the ledger has since moved past ("the
+    // launch is 2027" after a meeting moved it to December 2026). A free word
+    // match drops almost every line; only a likely one costs an API call.
+    let flagChecksInFlight = 0;
+    const maybeFlagOutdated = (line: { speaker: string, text: string }) => {
+        if (!LEDGER_FLAG || !apiKey || !chat || !ledgerProject) return;
+        if (line.speaker.toLowerCase() === CALL_NAME.toLowerCase()) return;
+        const candidates = Ledger.statementCandidates(line.text, ledgerProject).filter((e) => !ledgerRaised.has(e.id));
+        if (candidates.length === 0 || flagChecksInFlight >= 2) return;
+        flagChecksInFlight++;
+        void Ledger.checkStatement(line.text, candidates, apiKey)
+            .then((flag) => {
+                if (!flag || ledgerRaised.has(flag.entryId)) return;
+                ledgerRaised.add(flag.entryId);
+                console.log(`LEDGER FLAG >>> ${flag.message}`);
+                cockpit.addNudge({ text: flag.message, conditionId: null });
+                record.log('ledger-flagged', `${line.speaker} said something the ledger has moved past ("${flag.statement}"): ${flag.message}`, {
+                    said: line.text, speaker: line.speaker, entryId: flag.entryId, text: flag.message,
+                });
+                postToCall(flag.message);
+            })
+            .catch((error) => console.error('Ledger flag error:', error))
+            .finally(() => { flagChecksInFlight--; });
     };
 
     const handleLine = (line: { speaker: string, text: string, ts: string }) => {
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
-        // Orvaly: "Clarus, recap" answers straight from the board - no API
-        // call, so it works even when the model is slow or unavailable.
-        if (PLATFORM === 'orvaly' && isRecapRequest(line.text, CALL_NAME)) {
-            postRecap();
+        // Orvaly: requests by name are answered straight away ("Clarus,
+        // recap" from the board, with no API call). A line naming Clarus is
+        // handled here only when Orvaly missed the address - the cooldowns
+        // stop a request that arrives both ways being answered twice.
+        if (PLATFORM === 'orvaly') {
+            const handled = namesAgent(line.text, CALL_NAME) && handleRequest(line.text, line.speaker);
+            if (!handled && isRecapRequest(line.text, CALL_NAME)) postRecap();
+            else if (!handled) maybeFlagOutdated(line);
         }
         if (!nudger) {
             return;
@@ -532,7 +675,7 @@ const main = async () => {
             // sentence even when the transcript splits them (live, 4 Dec).
             onAddressed: (address) => {
                 console.log(`ADDRESSED >>> ${address.by ?? 'Someone'}: ${address.text}`);
-                if (asksForRecap(address.text)) postRecap(address.id);
+                handleRequest(address.text, address.by, address.id);
             },
         });
         orvaly = meeting;

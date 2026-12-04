@@ -29,6 +29,34 @@ export const isRecapRequest = (text: string, callName = 'clarus') =>
  */
 export const asksForRecap = (text: string) => new RegExp(`\\b${RECAP_WORDS}\\b`, 'i').test(text);
 
+/**
+ * "Clarus, what did we decide about the go-live?" is a question for the
+ * LEDGER - every past meeting - not a recap of this one.
+ */
+const LEDGER_QUESTION = new RegExp([
+    String.raw`\b(what|why|when|who|how)\b[^?.!]{0,40}\b(decide[ds]?|agree[ds]?|chose|chosen|choose|pick(?:ed)?|settle[ds]?|move[ds]?|change[ds]?|land(?:ed)?)\b`,
+    String.raw`\b(last time|last week|last month|last meeting|previous(?:ly)?|earlier meeting|remind me)\b`,
+    String.raw`\bwhat'?s the (?:latest|decision) on\b`,
+].join('|'), 'i');
+// The ledger is written only when a meeting ENDS, so it cannot answer for the
+// call still running: "what have we decided so far" is a recap.
+const THIS_CALL = /\b(so far|this call|this meeting|today)\b/i;
+
+/** Which request a sentence said to Clarus is, if any. */
+export const classifyRequest = (text: string): 'recap' | 'ledger' | null => {
+    if (LEDGER_QUESTION.test(text)) return THIS_CALL.test(text) ? 'recap' : 'ledger';
+    return asksForRecap(text) ? 'recap' : null;
+};
+
+/** Does a transcript line say Clarus's name (or a mishearing said TO it)? */
+export const namesAgent = (text: string, callName = 'clarus') =>
+    new RegExp(`\\b${callName}\\b`, 'i').test(text)
+    || (callName.toLowerCase() === 'clarus' && new RegExp(`\\b${MISHEARD_CLARUS}\\s*[,.!?]`, 'i').test(text));
+
+/** The question with the name in front taken off, for the ledger's word match. */
+export const ledgerQuestion = (text: string, callName = 'clarus') =>
+    text.replace(new RegExp(`^[\\s\\S]*\\b(?:${callName}|${MISHEARD_CLARUS})\\b[\\s,.!?]*`, 'i'), '').trim() || text.trim();
+
 export const buildRecap = (conditions: Condition[]): string => {
     if (!conditions.length) return "I haven't been given any decisions to track yet.";
     const line = (c: Condition) => {
