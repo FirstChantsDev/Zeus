@@ -139,7 +139,14 @@ export class Nudger {
                 },
                 body: JSON.stringify({
                     model: 'claude-opus-4-8',
-                    max_tokens: 1000,
+                    // Headroom, not a guess: with 3 conditions carrying why,
+                    // heldOn, several evidence quotes and a rationale, the
+                    // reply ran past 1000 and was cut off mid-JSON, so the
+                    // whole judgement was dropped as unparseable (4 Dec
+                    // rehearsal, run 2: nothing closed and a go-live change
+                    // was lost). The reply is still short - this only stops
+                    // a busy moment being thrown away.
+                    max_tokens: 3000,
                     system: this._buildSystemPrompt(args.time),
                     messages: [
                         { role: 'user', content: `Conversation so far (oldest first; the LAST line just arrived):\n${conversation}` },
@@ -153,13 +160,19 @@ export class Nudger {
                 return quiet;
             }
 
-            const data = await response.json() as { content?: Array<{ type: string, text?: string }> };
+            const data = await response.json() as { content?: Array<{ type: string, text?: string }>, stop_reason?: string };
             const text = (data.content ?? [])
                 .filter((block) => block.type === 'text')
                 .map((block) => block.text ?? '')
                 .join('')
                 .trim()
                 .replace(/\u2014/g, '-'); // the model must never put an em dash in front of the owner
+
+            // A cut-off reply is unparseable, and the whole judgement is lost.
+            // Say so plainly: otherwise it looks like the room said nothing.
+            if (data.stop_reason === 'max_tokens') {
+                this.logger.warn({ message: 'Decision reply hit max_tokens and was cut off - this judgement is being dropped. Raise max_tokens.', data: text.slice(-200) });
+            }
 
             const decision = this._parseDecision(text);
             if (!decision) {

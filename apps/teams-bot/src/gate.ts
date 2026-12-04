@@ -47,8 +47,12 @@ type MeetingChat = {
     sendMessageReliably(text: string, attempts?: number): Promise<boolean>;
 };
 
-/** The cockpit's local address: http://localhost:4300 */
-const COCKPIT_PORT = 4300;
+/**
+ * The cockpit's local address: http://localhost:4300. CLARUS_COCKPIT_PORT
+ * moves it, so a rehearsal can run beside a cockpit that is already up
+ * rather than fighting it for the port.
+ */
+const COCKPIT_PORT = Number(process.env.CLARUS_COCKPIT_PORT ?? 4300);
 
 /** Auto-shutdown: how long the meeting can be lost (not in-meeting/lobby)
  *  after the bot was in, before we call it over - same as the cloud bot. */
