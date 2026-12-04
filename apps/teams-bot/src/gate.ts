@@ -506,6 +506,7 @@ const main = async () => {
             client,
             listenArgs,
             waitS: Number(process.env.ORVALY_WAIT_S ?? 5),
+            debug: Boolean(process.env.ORVALY_DEBUG),
             pollMs: Number(process.env.ORVALY_POLL_MS ?? 2000),
             onFinishedLine: (line) => {
                 console.log(`CAPTION >>> ${line.speaker}: ${line.text}`);

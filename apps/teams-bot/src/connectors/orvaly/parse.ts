@@ -11,10 +11,15 @@ function hash(s: string) {
   return createHash("sha1").update(s).digest("hex").slice(0, 16);
 }
 
+/** Orvaly's `from` marks WHERE a line came from (a guest), not who said it. */
+const ORIGIN_MARKERS = new Set(["guest", "team", "agent", "member"]);
+
 function fromObject(o: any): TranscriptChunk | null {
   const text = o?.text ?? o?.message ?? o?.content ?? o?.utterance;
   if (typeof text !== "string" || !text.trim()) return null;
-  const speaker = o?.speaker ?? o?.speakerName ?? o?.name ?? o?.from ?? o?.author;
+  // `who` is Orvaly's documented speaker field (listen_call / read_call).
+  const from = typeof o?.from === "string" && !ORIGIN_MARKERS.has(o.from.toLowerCase()) ? o.from : undefined;
+  const speaker = o?.who ?? o?.speaker ?? o?.speakerName ?? o?.name ?? o?.author ?? from;
   const ts = o?.ts ?? o?.timestamp ?? o?.time ?? o?.at;
   const id = o?.id ?? o?.seq ?? hash(`${speaker ?? ""}|${ts ?? ""}|${text}`);
   return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined };
@@ -30,8 +35,15 @@ export function parseTranscript(result: any): TranscriptChunk[] {
   if (!raw) return [];
   try {
     const j = JSON.parse(raw);
-    const arr = Array.isArray(j) ? j : j?.segments ?? j?.messages ?? j?.transcript ?? j?.events ?? j?.lines ?? [j];
-    return (arr as any[]).map(fromObject).filter((x): x is TranscriptChunk => !!x);
+    // listen_call returns "the talk and chat since your last listen" - so
+    // gather EVERY known list, not just the first: taking only one (or none,
+    // for unrecognised names) leaves Clarus silently deaf to half the room.
+    const keys = ["talk", "chat", "lines", "segments", "messages", "transcript", "events", "items"];
+    const arr = Array.isArray(j)
+      ? j
+      : keys.flatMap((k) => (Array.isArray(j?.[k]) ? j[k] : []));
+    const list = arr.length || Array.isArray(j) ? arr : [j];
+    return (list as any[]).map(fromObject).filter((x): x is TranscriptChunk => !!x);
   } catch {
     /* plain text */
   }

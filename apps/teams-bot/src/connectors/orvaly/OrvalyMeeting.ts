@@ -26,6 +26,8 @@ export interface OrvalyMeetingOptions {
      * live; a listen is cheap.
      */
     waitS?: number;
+    /** ORVALY_DEBUG: print each raw listen reply (seat redacted) to see Orvaly's real format. */
+    debug?: boolean;
     pollMs?: number;
     maxErrors?: number;
     sleep?: (ms: number) => Promise<void>;
@@ -39,6 +41,7 @@ export class OrvalyMeeting {
     public stats = { polls: 0, lines: 0, said: 0, errors: 0 };
     private seen = new Set<string>();
     private stopped = false;
+    private unreadWarnings = 0;
     private sleep: (ms: number) => Promise<void>;
     private log: (msg: string) => void;
 
@@ -81,6 +84,8 @@ export class OrvalyMeeting {
                 this.stats.polls++;
                 errors = 0;
                 since = readSince(res) ?? since;
+                const raw = resultText(res);
+                if (this.o.debug) this.log(`raw listen #${this.stats.polls}: ${redactSeat(raw).slice(0, 800)}`);
                 if (isCallEnded(res)) { this.status = 'ended'; this.log('Orvaly reports the call has ended.'); break; }
                 if (isNotTranscribing(res)) {
                     this.status = 'not-transcribing';
@@ -90,7 +95,14 @@ export class OrvalyMeeting {
                     }
                 } else {
                     this.status = 'listening';
-                    for (const c of parseTranscript(res)) {
+                    const chunks = parseTranscript(res);
+                    // Lines came back but none could be read: Clarus would be
+                    // deaf while looking healthy. Say so, loudly, a few times.
+                    if (!chunks.length && /"text"\s*:/.test(raw) && this.unreadWarnings < 3) {
+                        this.unreadWarnings++;
+                        this.log(`WARNING: Orvaly sent lines Clarus could not read - run with ORVALY_DEBUG=1 to see them. ${redactSeat(raw).slice(0, 300)}`);
+                    }
+                    for (const c of chunks) {
                         if (this.seen.has(c.id)) continue;
                         this.seen.add(c.id);
                         this.stats.lines++;
@@ -110,5 +122,8 @@ export class OrvalyMeeting {
         return this.status;
     }
 }
+
+/** The seat lets anyone holding it act as the agent - never print it. */
+const redactSeat = (text: string) => text.replace(/("seat"\s*:\s*")[^"]+(")/g, '$1[seat]$2');
 
 export { resultText };
