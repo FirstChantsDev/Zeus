@@ -783,7 +783,14 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
     </div>
 
     <div class="brief-note">The agent joins as a participant. Your cockpit - and every steer you make - stays private to you.</div>
-    <div class="brief-note"><a href="#" onclick="openHistory();return false;" style="color:var(--t2)">View past meetings →</a></div>
+    <!-- Both views are reachable from the header DURING a meeting, but the
+         header is not on this screen - without these the ledger cannot be
+         opened at all unless an agent is running. -->
+    <div class="brief-note">
+      <a href="#" onclick="openHistory();return false;" style="color:var(--t2)">View past meetings →</a>
+      <span style="color:var(--t3);padding:0 8px">·</span>
+      <a href="#" onclick="openLedger();return false;" style="color:var(--t2)">View decision ledger →</a>
+    </div>
   </div>
 </div>
 
