@@ -18,8 +18,13 @@ import { z } from 'zod';
 export const ATLAS_SCRIPT: Array<[string, string]> = [
     ['Maya', "Thanks everyone. Sam can't make it, so Clarus is sitting in for him."],
     ['Maya', "First thing: the Atlas go-live. I'd like to lock the 14th of October."],
-    ['Laura', 'From legal, the 14th works as long as the DPA is signed before then.'],
-    ['Maya', "Good. And payments - we compared Meridian and Paystack last week."],
+    // Settled outright, NOT "yes if the DPA lands" - a decision is only
+    // checked against the ledger when it actually closes, so a conditional
+    // yes here means the later move to the 21st is never checked and the
+    // clash question can never fire (4 Dec rehearsal, three runs).
+    ['Laura', "The 14th works for legal. I'm happy to lock it."],
+    ['Maya', "Good - the 14th of October is locked for go-live."],
+    ['Maya', "Next, payments - we compared Meridian and Paystack last week."],
     ['Laura', "Meridian. Their data stays in the UK, which is what the DPA needs."],
     ['Maya', "Agreed, we go with Meridian for payments."],
     ['Laura', "On the DPA wording, I'm happy in principle, subject to their redlines on clause 7."],
