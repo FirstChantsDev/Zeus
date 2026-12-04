@@ -6,10 +6,12 @@ Clarus can now join an **Orvaly** call instead of a Teams meeting. Everything el
 
 | | Status |
 | --- | --- |
-| Orvaly's connector is reachable and lets apps like Clarus register and sign in (OAuth, one browser sign-in, then a refresh token) | Confirmed 4 Dec |
-| Scopes on offer: `documents`, `decisions`, `activity` | Confirmed 4 Dec. "decisions" suggests Clarus may be able to write decisions back to Orvaly |
-| The real names and inputs of the "listen" and "say" tools | **Not yet.** Run step 2 below. Clarus guesses them by name and you can override them |
-| Whether "listen" hears the whole meeting or only lines addressed to the agent | **Not yet.** Step 4 below. Recap works either way |
+| Orvaly's connector is reachable and lets apps like Clarus register and sign in (OAuth, one browser sign-in, then a refresh token) | Confirmed 4 Dec. Signed in; refresh token held, so no browser again |
+| Scopes on offer: `documents`, `decisions`, `activity` | Confirmed 4 Dec, all three granted |
+| The real names and inputs of the "listen" and "say" tools | **Confirmed 4 Dec** by the probe: `listen_call{seat, since?, wait_s?}` and `say_in_call{seat, text, reply_to?, ...}`. Captured in `docs/orvaly-tools.md` |
+| Clarus takes a **seat** before it can listen or speak | **Confirmed 4 Dec.** `join_call{call}` takes the "Bring my agent" code (or a call link / meeting id) and returns a seat that every other call tool requires. The seat lapses after 30 minutes without a listen, and `leave_call` gives it back |
+| Whether "listen" hears the whole meeting or only lines addressed to the agent | **Likely the whole meeting**, not yet proved on a real call. `listen_call` returns "the talk and chat since your last listen" and returns *early* when the agent is named. Prove it in step 4 |
+| Can Clarus write decisions back into Orvaly? | **No.** Nothing in the 30 tools creates an outcome; `query_outcomes` only reads. The only ways to put something back are `say_in_call`, `post_to_meeting` (a message on the meeting thread), `share_file_to_call` and `suggest_canvas_change` - and the last two need a person to press Approve. The `decisions` scope buys reading, not writing |
 
 ## Run sheet (on your computer, from the Zeus folder)
 
@@ -28,7 +30,7 @@ All commands use `npx tsx` as in the rest of the repo. If you ever see "require 
    - Watch Terminal 1: a scripted Atlas meeting plays, and everything Clarus says appears as `CLARUS SAYS`. Checked on 4 Dec without an Anthropic key: greeting, every line arriving, both recaps and a clean shutdown. With your key in `.env` you should also see decisions closing on the cockpit, legal's "subject to clause 7" held open, two recaps, and a clash question when go-live moves from the 14th to the 21st (the clash needs an earlier Atlas go-live decision in the ledger; run the rehearsal twice and the second run will have one).
 4. **The real call:**
    - In Orvaly, start a meeting and press record > Start (Clarus only hears while it's transcribing).
-   - Agents > Bring my agent: copy the one-time code. Put it in `.env` as `ORVALY_JOIN_CODE=...` (only if step 2 shows the listen tool takes a code).
+   - Agents > Bring my agent: copy the one-time code. Put it in `.env` as `ORVALY_JOIN_CODE=...`. This is **required** - Clarus swaps the code for a seat, and Orvaly refuses to let it listen or speak without one.
    - `CLARUS_PLATFORM=orvaly npx tsx apps/teams-bot/src/gate.ts`, brief at http://localhost:4300, then admit Clarus from the lobby.
    - Say a decision without addressing Clarus ("let's go with Meridian"). If the cockpit shows the line, Clarus hears everything. If it only shows lines that start with "Clarus", it hears only when addressed: use the fallback demo.
 
@@ -48,9 +50,10 @@ All commands use `npx tsx` as in the rest of the repo. If you ever see "require 
 | --- | --- |
 | `CLARUS_PLATFORM=orvaly` | Join Orvaly instead of Teams (default `teams`) |
 | `CLARUS_CALL_NAME` | The name people say to Clarus (default `Clarus`) |
-| `ORVALY_JOIN_CODE` | The one-time "Bring my agent" code, passed to listen as `code` |
-| `ORVALY_LISTEN_TOOL`, `ORVALY_SAY_TOOL` | Override the tool names if auto-detection picks wrong |
-| `ORVALY_POLL_MS` | How often Clarus asks Orvaly for new lines (default 2000) |
+| `ORVALY_JOIN_CODE` | The one-time "Bring my agent" code, passed to `join_call` to get the seat. Required for a real call |
+| `ORVALY_LISTEN_TOOL`, `ORVALY_SAY_TOOL`, `ORVALY_JOIN_TOOL`, `ORVALY_LEAVE_TOOL` | Override the tool names if Orvaly renames them |
+| `ORVALY_POLL_MS` | Pause between listens (default 2000) |
+| `ORVALY_WAIT_S` | How long each listen waits at Orvaly, 1-50 seconds (default 5). Orvaly returns the moment someone says "Clarus", but ordinary lines only come back when the wait ends - so a long wait leaves the cockpit that far behind the room |
 | `ORVALY_MCP_URL` | Point at the rehearsal server instead of real Orvaly |
 | `ORVALY_TOKEN_FILE` | Where the sign-in is stored (default `~/.clarus/orvaly-token.json`) |
 
@@ -58,4 +61,6 @@ All commands use `npx tsx` as in the rest of the repo. If you ever see "require 
 
 - `apps/teams-bot/src/connectors/orvaly/`: `auth.ts` (sign-in and refresh), `client.ts` (connector), `OrvalyMeeting.ts` (listen loop plus say, in the same shape as the Teams captions and chat), `parse.ts` (reads Orvaly's replies: JSON or "Name: text"), `recap.ts`, `rateLimiter.ts` (max 6 messages a minute, 3 seconds apart).
 - `apps/teams-bot/src/gate.ts`: `CLARUS_PLATFORM=orvaly` skips the browser and runs the Orvaly path. Teams is unchanged; both now share one line handler.
-- `apps/teams-bot/src/orvaly-login.ts`, `apps/teams-bot/src/orvaly-rehearsal.ts`.
+- `apps/teams-bot/src/orvaly-login.ts`, `apps/teams-bot/src/orvaly-rehearsal.ts`. The rehearsal server offers the **real** tool names and the seat flow (`join_call`, `listen_call`, `say_in_call`, `leave_call`), so rehearsing exercises the same code path as a live call.
+
+Note on `npx tsx`: on this machine it fails with "`__dirname` is not defined" (the same ESM quirk as "require is not defined"). Use `node -r tsx/cjs` in place of `npx tsx` for every command here.

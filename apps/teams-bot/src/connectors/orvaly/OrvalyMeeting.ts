@@ -10,14 +10,22 @@
  *  - `run()` resolves when the call ends (or `stop()` is called).
  */
 import { OrvalyClient } from './client';
-import { parseTranscript, isCallEnded, isNotTranscribing, resultText } from './parse';
+import { parseTranscript, isCallEnded, isNotTranscribing, resultText, readSince } from './parse';
 import type { FinishedCaptionLine } from '../../procedures/captions-procedure';
 
 export interface OrvalyMeetingOptions {
     client: OrvalyClient;
     onFinishedLine: (line: FinishedCaptionLine) => void;
-    /** Extra args for the listen tool, e.g. the one-time join code. */
+    /** Extra args for the listen tool (the seat is added by the client). */
     listenArgs?: Record<string, unknown>;
+    /**
+     * How long each listen waits at Orvaly, in seconds (1-50). listen_call
+     * returns the moment someone says the agent's name, but ORDINARY lines
+     * only come back when the wait ends - so a long wait would leave the
+     * cockpit up to that many seconds behind the room. Short keeps the board
+     * live; a listen is cheap.
+     */
+    waitS?: number;
     pollMs?: number;
     maxErrors?: number;
     sleep?: (ms: number) => Promise<void>;
@@ -60,12 +68,19 @@ export class OrvalyMeeting {
     async run(): Promise<OrvalyStatus> {
         let errors = 0;
         let warnedNotTranscribing = false;
+        /** Orvaly's own marker for "only what is new" - threaded listen to listen. */
+        let since: string | undefined;
         this.status = 'listening';
         while (!this.stopped) {
             try {
-                const res = await this.o.client.listen(this.o.listenArgs ?? {});
+                const res = await this.o.client.listen({
+                    wait_s: this.o.waitS ?? 5,
+                    ...(since ? { since } : {}),
+                    ...(this.o.listenArgs ?? {}),
+                });
                 this.stats.polls++;
                 errors = 0;
+                since = readSince(res) ?? since;
                 if (isCallEnded(res)) { this.status = 'ended'; this.log('Orvaly reports the call has ended.'); break; }
                 if (isNotTranscribing(res)) {
                     this.status = 'not-transcribing';

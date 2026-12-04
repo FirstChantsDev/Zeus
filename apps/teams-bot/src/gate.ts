@@ -98,6 +98,7 @@ const main = async () => {
     let chat: MeetingChat | null = null;
     let browser: Browser | null = null;
     let orvaly: OrvalyMeeting | null = null;
+    let orvalyClient: OrvalyClient | null = null;
 
     // The meeting's audit trail - events are appended AS THEY HAPPEN and
     // the whole record is written to records/ when the meeting ends.
@@ -148,6 +149,8 @@ const main = async () => {
             await browser.close().catch(() => { /* already gone */ });
         }
         orvaly?.stop();
+        // Give the seat back so Orvaly does not hold it for 30 minutes.
+        if (orvalyClient) await orvalyClient.leave();
         process.exit(0);
     };
     process.on('SIGINT', () => { void shutdown('stopped from the terminal (Ctrl+C)'); });
@@ -460,11 +463,11 @@ const main = async () => {
     async function runOrvaly() {
         console.log('\n=== Clarus: connecting to Orvaly (no browser - listen and say through Orvaly\'s MCP server)... ===\n');
         const listenArgs: Record<string, unknown> = {};
-        if (process.env.ORVALY_JOIN_CODE) listenArgs.code = process.env.ORVALY_JOIN_CODE;
         const client = new OrvalyClient({
             url: process.env.ORVALY_MCP_URL || undefined,
             getToken: async () => (process.env.ORVALY_MCP_URL && !process.env.ORVALY_TOKEN ? undefined : getAccessToken()),
         });
+        orvalyClient = client;
         try {
             await client.connect();
         } catch (error) {
@@ -473,9 +476,32 @@ const main = async () => {
             return;
         }
         console.log(`ORVALY >>> connected. listen = ${client.toolNames().listen}, say = ${client.toolNames().say}`);
+
+        // Take a seat FIRST: listen and say are both refused without one.
+        // The seat comes from the "Bring my agent" code (Agents > Bring my
+        // agent in the call), or a call link / meeting id.
+        if (client.toolNames().join) {
+            // The rehearsal server admits anyone, so it needs no real code.
+            const rehearsing = Boolean(process.env.ORVALY_MCP_URL);
+            const call = process.env.ORVALY_JOIN_CODE || process.env.ORVALY_CALL || (rehearsing ? 'rehearsal' : '');
+            if (!call) {
+                console.error('\n>>> PROBLEM: no ORVALY_JOIN_CODE. <<<\nIn the Orvaly call open Agents > Bring my agent, copy the code, and put it in .env as ORVALY_JOIN_CODE=...\n');
+                await shutdown('no Orvaly join code');
+                return;
+            }
+            try {
+                await client.join(call);
+                console.log('ORVALY >>> waiting in the lobby - admit Clarus from the call.');
+            } catch (error) {
+                console.error('\n>>> PROBLEM: could not take a seat in the Orvaly call. <<<\n', error instanceof Error ? error.message : error);
+                await shutdown('could not join the Orvaly call');
+                return;
+            }
+        }
         const meeting = new OrvalyMeeting({
             client,
             listenArgs,
+            waitS: Number(process.env.ORVALY_WAIT_S ?? 5),
             pollMs: Number(process.env.ORVALY_POLL_MS ?? 2000),
             onFinishedLine: (line) => {
                 console.log(`CAPTION >>> ${line.speaker}: ${line.text}`);

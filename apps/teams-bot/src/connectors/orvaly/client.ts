@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { ToolNames } from './types';
 import { RateLimiter } from './rateLimiter';
+import { readSeat, resultText } from './parse';
 
 export const DEFAULT_URL = 'https://mcp.orvaly.ai/mcp';
 
@@ -25,6 +26,8 @@ export class OrvalyClient {
     private client = new Client({ name: 'clarus', version: '0.2.0' });
     private tools?: ToolNames;
     private toolList: ToolInfo[] = [];
+    /** The seat from join_call; every call tool is refused without it. */
+    private seat?: string;
     private limiter: RateLimiter;
     private sleep: (ms: number) => Promise<void>;
 
@@ -48,16 +51,31 @@ export class OrvalyClient {
     allTools() { return this.toolList; }
 
     private resolve(): ToolNames {
-        const find = (re: RegExp, override?: string) => {
+        const has = (name: string) => this.toolList.some((x) => x.name === name);
+        /**
+         * `preferred` is the real tool name captured in docs/orvaly-tools.md.
+         * The pattern is only the fallback if Orvaly renames things - it is
+         * what picked say_in_chat (Orvaly's TEXT chat) over say_in_call on
+         * 4 Dec, which would have left Clarus talking where nobody is looking.
+         */
+        const find = (preferred: string, re: RegExp, override?: string) => {
             if (override) return override;
+            if (has(preferred)) return preferred;
             const byName = this.toolList.find((x) => re.test(x.name));
             const t = byName ?? this.toolList.find((x) => re.test(x.description ?? ''));
             if (!t) throw new Error(`Orvaly has no tool matching ${re}. Tools: ${this.toolList.map((x) => x.name).join(', ')}`);
             return t.name;
         };
+        const optional = (name: string, override?: string) => {
+            const picked = override ?? name;
+            return has(picked) ? picked : undefined;
+        };
         return {
-            listen: find(/listen/i, this.opts.toolNames?.listen ?? process.env.ORVALY_LISTEN_TOOL),
-            say: find(/\bsay\b|speak|post|_say|say_/i, this.opts.toolNames?.say ?? process.env.ORVALY_SAY_TOOL),
+            listen: find('listen_call', /listen/i, this.opts.toolNames?.listen ?? process.env.ORVALY_LISTEN_TOOL),
+            // NOT /say/ alone: say_in_chat sorts first and posts to the wrong place.
+            say: find('say_in_call', /say_in_call|speak_in_call/i, this.opts.toolNames?.say ?? process.env.ORVALY_SAY_TOOL),
+            join: optional('join_call', this.opts.toolNames?.join ?? process.env.ORVALY_JOIN_TOOL),
+            leave: optional('leave_call', this.opts.toolNames?.leave ?? process.env.ORVALY_LEAVE_TOOL),
         };
     }
 
@@ -70,8 +88,32 @@ export class OrvalyClient {
         return this.client.callTool({ name, arguments: args });
     }
 
+    /**
+     * Take a seat in the call. `call` is the "Bring my agent" code, the
+     * call's link, or its meeting id. Orvaly holds the agent in the lobby
+     * until someone on the team admits it, and every other call tool needs
+     * the seat this returns.
+     */
+    async join(call: string) {
+        const join = this.toolNames().join;
+        if (!join) throw new Error('Orvaly offers no join tool, so there is no seat to take.');
+        const res = await this.callTool(join, { call });
+        const seat = readSeat(res);
+        if (!seat) throw new Error(`Orvaly did not return a seat from ${join}: ${resultText(res).slice(0, 300)}`);
+        this.seat = seat;
+        return res;
+    }
+
+    /** True once a seat is held - listen and say both need one. */
+    hasSeat() { return Boolean(this.seat); }
+
+    /** The seat is required by listen/say/leave, so every call carries it. */
+    private withSeat(args: Record<string, unknown>) {
+        return this.seat ? { seat: this.seat, ...args } : args;
+    }
+
     async listen(args: Record<string, unknown> = {}) {
-        return this.callTool(this.toolNames().listen, args);
+        return this.callTool(this.toolNames().listen, this.withSeat(args));
     }
 
     /** Rate limited: waits rather than flooding the call. */
@@ -79,7 +121,15 @@ export class OrvalyClient {
         const wait = this.limiter.waitMs();
         if (wait > 0) await this.sleep(wait);
         this.limiter.record();
-        return this.callTool(this.toolNames().say, { text, ...extra });
+        return this.callTool(this.toolNames().say, this.withSeat({ text, ...extra }));
+    }
+
+    /** Give the seat up. Never throws - shutdown must not fail on it. */
+    async leave() {
+        const leave = this.tools?.leave;
+        if (!leave || !this.seat) return;
+        try { await this.callTool(leave, { seat: this.seat }); } catch { /* the call may already be over */ }
+        this.seat = undefined;
     }
 
     async close() { await this.client.close(); }

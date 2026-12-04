@@ -31,6 +31,9 @@ export const ATLAS_SCRIPT: Array<[string, string]> = [
     ['Maya', 'Clarus, recap.'],
 ];
 
+/** The stand-in seat join_call hands back, exactly as the real one does. */
+const SEAT = 'rehearsal-seat';
+
 export async function startRehearsal(opts: { port?: number, gapMs?: number, endAfter?: boolean, script?: Array<[string, string]>, log?: (m: string) => void } = {}) {
     const script = opts.script ?? ATLAS_SCRIPT;
     const gapMs = opts.gapMs ?? 4000;
@@ -43,7 +46,14 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
     const build = () => {
         // `any`: the SDK's zod generics are too deep for this repo's TypeScript.
         const s: any = new McpServer({ name: 'orvaly-rehearsal', version: '0' });
-        s.tool('listen_in_a_call', 'Listen in a call (rehearsal)', { code: z.string().optional() }, async () => {
+        // The tool NAMES and shapes are the real ones captured in
+        // docs/orvaly-tools.md (4 Dec): join first for a seat, then listen
+        // and say carry that seat. Rehearsing against the real shape is the
+        // whole point - a stand-in with invented names proves nothing.
+        s.tool('join_call', 'Join a call (rehearsal)', { call: z.string() }, async () => ({
+            content: [{ type: 'text' as const, text: JSON.stringify({ seat: SEAT, status: 'in_call' }) }],
+        }));
+        s.tool('listen_call', 'Listen in a call (rehearsal)', { seat: z.string(), since: z.string().optional(), wait_s: z.number().optional() }, async () => {
             startedAt = startedAt ?? Date.now();
             const due = Math.min(script.length, Math.floor((Date.now() - startedAt) / gapMs) + 1);
             if (delivered >= script.length && opts.endAfter) {
@@ -52,13 +62,16 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
             const batch = script.slice(delivered, due).map(([speaker, text]) => ({ id: `r${nextId++}`, speaker, text, ts: new Date().toISOString() }));
             delivered = Math.max(delivered, due);
             for (const b of batch) log(`  ${b.speaker}: ${b.text}`);
-            return { content: [{ type: 'text' as const, text: JSON.stringify(batch) }] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ lines: batch, since: `s${delivered}` }) }] };
         });
-        s.tool('say_in_a_call', 'Say in a call (rehearsal)', { text: z.string() }, async ({ text }: { text: string }) => {
+        s.tool('say_in_call', 'Say in a call (rehearsal)', { seat: z.string(), text: z.string() }, async ({ text }: { text: string }) => {
             said.push(text);
             log(`\n  CLARUS SAYS: ${text.replace(/\n/g, '\n               ')}\n`);
-            return { content: [{ type: 'text' as const, text: 'ok' }] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ posted: true }) }] };
         });
+        s.tool('leave_call', 'Leave the call (rehearsal)', { seat: z.string() }, async () => ({
+            content: [{ type: 'text' as const, text: JSON.stringify({ left: true }) }],
+        }));
         return s;
     };
 

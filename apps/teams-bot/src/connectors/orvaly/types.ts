@@ -9,4 +9,8 @@ export interface TranscriptChunk {
 export interface ToolNames {
     listen: string;
     say: string;
+    /** Takes the "Bring my agent" code (or a call link) and returns the seat. */
+    join?: string;
+    /** Ends the seat when the meeting finishes. */
+    leave?: string;
 }

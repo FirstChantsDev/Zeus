@@ -43,6 +43,32 @@ export function parseTranscript(result: any): TranscriptChunk[] {
   });
 }
 
+/**
+ * Pull one named field out of a tool result. Orvaly answers with a JSON
+ * object in a text block; the regex is the fallback for a wrapped or
+ * prose-padded answer.
+ */
+export function readField(result: any, name: string): string | undefined {
+  const raw = resultText(result).trim();
+  if (!raw) return undefined;
+  try {
+    const j = JSON.parse(raw);
+    const direct = j?.[name];
+    if (typeof direct === 'string' && direct) return direct;
+    if (typeof direct === 'number') return String(direct);
+  } catch {
+    /* fall through to the regex */
+  }
+  const m = raw.match(new RegExp(`"${name}"\\s*:\\s*"([^"]+)"`));
+  return m?.[1];
+}
+
+/** The seat join_call hands back, to pass to every other call tool. */
+export const readSeat = (result: any) => readField(result, 'seat');
+
+/** The marker listen_call returns, so the next listen asks only for new lines. */
+export const readSince = (result: any) => readField(result, 'since');
+
 /** Does the text say the call is over / not being transcribed? */
 export function isCallEnded(result: any): boolean {
   return /call (has )?ended|meeting (has )?ended|not in a call/i.test(resultText(result));
