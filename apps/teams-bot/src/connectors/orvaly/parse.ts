@@ -20,7 +20,12 @@ function fromObject(o: any): TranscriptChunk | null {
   // `who` is Orvaly's documented speaker field (listen_call / read_call).
   const from = typeof o?.from === "string" && !ORIGIN_MARKERS.has(o.from.toLowerCase()) ? o.from : undefined;
   const speaker = o?.who ?? o?.speaker ?? o?.speakerName ?? o?.name ?? o?.author ?? from;
-  const ts = o?.ts ?? o?.timestamp ?? o?.time ?? o?.at;
+  // Orvaly's `at` is epoch milliseconds (live, 4 Dec); the cockpit and the
+  // record expect an ISO time, so a bare number must be converted.
+  const rawTs = o?.ts ?? o?.timestamp ?? o?.time ?? o?.at;
+  const ts = typeof rawTs === "number" || (typeof rawTs === "string" && /^\d{12,}$/.test(rawTs))
+    ? new Date(Number(rawTs)).toISOString()
+    : rawTs;
   const id = o?.id ?? o?.seq ?? hash(`${speaker ?? ""}|${ts ?? ""}|${text}`);
   return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined };
 }
@@ -82,9 +87,32 @@ export const readSeat = (result: any) => readField(result, 'seat');
 export const readSince = (result: any) => readField(result, 'since');
 
 /** Does the text say the call is over / not being transcribed? */
+/**
+ * The status fields of a JSON reply, or null for a plain-text one. The real
+ * listen_call answers with `state`, `transcription` and `end_reason` (seen
+ * live on 4 Dec: {"state":"admitted","transcription":"off","end_reason":null,...}).
+ */
+function statusOf(result: any): { state?: string; transcription?: string; end_reason?: unknown } | null {
+  try {
+    const j = JSON.parse(resultText(result).trim());
+    return j && typeof j === "object" && !Array.isArray(j) ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The phrase match is only for plain-text replies. On a JSON reply it would
+ * also scan the TALK - so someone saying "the meeting has ended" would make
+ * Clarus walk out mid-call. Trust the status fields instead.
+ */
 export function isCallEnded(result: any): boolean {
+  const s = statusOf(result);
+  if (s) return s.state === "ended" || s.state === "left" || (s.end_reason != null && s.end_reason !== "");
   return /call (has )?ended|meeting (has )?ended|not in a call/i.test(resultText(result));
 }
 export function isNotTranscribing(result: any): boolean {
+  const s = statusOf(result);
+  if (s) return typeof s.transcription === "string" && s.transcription.toLowerCase() !== "on";
   return /not (being )?transcrib|transcription (has )?not started|recording (is )?paused/i.test(resultText(result));
 }
