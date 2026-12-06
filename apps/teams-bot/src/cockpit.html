@@ -1684,8 +1684,12 @@ async function loadLedger(){
     body.innerHTML = '<div class="led-sub">One record of what was decided, across every meeting. The room decides; Clarus records it with the words that closed it.</div>'
       + `<form class="led-ask" onsubmit="ledgerAsk();return false;"><input id="ledQuestion" maxlength="500" autocomplete="off" aria-label="Ask the ledger" placeholder="Ask the ledger, e.g. Why did we move the Atlas launch to the 14th?"><button type="submit"${ledgerAsking ? ' disabled' : ''}>Ask</button></form>`
       + ledgerAnswerHtml()
+      // Filters BEFORE the clash cards: with a pile of open clashes the
+      // project picker sat a long scroll down and looked missing. The clash
+      // list already follows the chosen project, so picking one clears the rest.
+      + `<div class="led-filters">${projectPicker}${chips}</div>`
       + (data.clashes || []).map(clashCardHtml).join('')
-      + `<div class="led-filters">${projectPicker}${chips}</div>` + listHtml
+      + listHtml
       + ledgerConnectHtml(tokenStatus, slackStatus);
     const box = document.getElementById('ledQuestion');
     if(box && askDraft) box.value = askDraft;
