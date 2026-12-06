@@ -461,13 +461,12 @@ const main = async () => {
         void Promise.resolve(sent).catch((error) => console.error('Post error:', error));
     };
 
-    // One answer per request. A single spoken request can arrive both as a
-    // transcript line and as Orvaly's stitched address, a listen apart, so
-    // each kind of request has a short cooldown.
-    let lastRecapAt = 0;
-    const postRecap = (replyTo?: string) => {
-        if (!chat || Date.now() - lastRecapAt < 20_000) return;
-        lastRecapAt = Date.now();
+    // One answer per request: the same duplicate check as every other
+    // request (isRepeat, below). Not a blanket cooldown - a 20-second one
+    // swallowed a second "Clarus, recap" asked 18 seconds after the first,
+    // with the go-live changed in between (6 Dec practice call).
+    const postRecap = (speaker: string | undefined, text: string, replyTo?: string) => {
+        if (!chat || isRepeat(speaker, text)) return;
         const recap = buildRecap(conditions);
         console.log(`RECAP >>> ${recap.replace(/\n/g, ' | ')}`);
         record.log('nudge-sent', `Recap posted on request: ${recap}`, { text: recap, recap: true });
@@ -558,7 +557,7 @@ const main = async () => {
         const request = classifyRequest(text);
         if (request === 'ledger') { answerLedgerQuestion(text, speaker, replyTo); return true; }
         if (looksLikeInstruction(text)) { handleInstruction(text, speaker, replyTo); return true; }
-        if (request === 'recap') { postRecap(replyTo); return true; }
+        if (request === 'recap') { postRecap(speaker, text, replyTo); return true; }
         return false;
     };
 
@@ -596,7 +595,7 @@ const main = async () => {
         // stop a request that arrives both ways being answered twice.
         if (PLATFORM === 'orvaly') {
             const handled = namesAgent(line.text, CALL_NAME) && handleRequest(line.text, line.speaker);
-            if (!handled && isRecapRequest(line.text, CALL_NAME)) postRecap();
+            if (!handled && isRecapRequest(line.text, CALL_NAME)) postRecap(line.speaker, line.text);
             else if (!handled) maybeFlagOutdated(line);
         }
         if (!nudger) {
