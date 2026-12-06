@@ -241,7 +241,7 @@ const main = async () => {
                     Ledger.list({ project: ledgerProject }).entries,
                     apiKey,
                 ).then(async (clash) => {
-                    if (!clash || ledgerRaised.has(clash.earlierId)) return;
+                    if (!clash || ledgerRaised.has(clash.earlierId) || alreadySaid(clash.message)) return;
                     ledgerRaised.add(clash.earlierId);
                     console.log(`CLASH ASK >>> (${id}) ${clash.message}`);
                     cockpit.addNudge({ text: clash.message, conditionId: id });
@@ -280,6 +280,15 @@ const main = async () => {
     // A ledger entry is raised in the call at most ONCE a meeting, by
     // whichever check gets there first: the closure clash or the proactive flag.
     const ledgerRaised = new Set<string>();
+    // ...and never the same WORDS twice: a ledger holding two near-identical
+    // entries posted the identical "Heads up" twice in 10 seconds (6 Dec).
+    const ledgerSaid = new Set<string>();
+    const alreadySaid = (message: string) => {
+        const words = message.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (ledgerSaid.has(words)) return true;
+        ledgerSaid.add(words);
+        return false;
+    };
 
     // Phase 10: where the agent actually goes - resolved at brief time
     // (calendar pick > pasted link > launch argument).
@@ -573,7 +582,7 @@ const main = async () => {
         flagChecksInFlight++;
         void Ledger.checkStatement(line.text, candidates, apiKey)
             .then((flag) => {
-                if (!flag || ledgerRaised.has(flag.entryId)) return;
+                if (!flag || ledgerRaised.has(flag.entryId) || alreadySaid(flag.message)) return;
                 ledgerRaised.add(flag.entryId);
                 console.log(`LEDGER FLAG >>> ${flag.message}`);
                 cockpit.addNudge({ text: flag.message, conditionId: null });

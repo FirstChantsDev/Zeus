@@ -585,10 +585,20 @@ const checkClosure = async (closure, currentEntries, apiKey) => {
  */
 const VALUE_HINT = /\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b[A-Z][a-z]{2,}\b/;
 
+/**
+ * Someone MAKING a decision, not restating an old one. The room may change
+ * its mind; when it does, the closure check asks "is this replacing...?".
+ * Flagging the same line too put two posts about one subject side by side
+ * (6 Dec practice: "I'd like to lock the 14th" got a "Heads up" AND the
+ * clash question). The model was told to skip these and did not always.
+ */
+const DECIDING = /\b(lock(?:ed|ing)?|that'?s final|final answer|let'?s (?:go|move|push|meet|set|make|do|lock|agree)|(?:we'?re|we are|we'?ll|we will) go(?:ing)? with|go with|agree(?:d)?|decide(?:d)?|settle(?:d)?|happy to|i'?d like to|i propose|propose)\b/i;
+
 /** Free pre-filter: current entries in this project that the line plausibly talks about. */
 const statementCandidates = (text, project) => {
     const line = clean(text);
     if (!line || !VALUE_HINT.test(line.replace(/^\S+/, ''))) return []; // a capital that only starts the sentence is not a value
+    if (DECIDING.test(line)) return [];
     // The project name is in nearly every entry's words, so it proves nothing.
     const projectWords = new Set(keywords(project));
     const words = keywords(line).filter((w) => !projectWords.has(w));
