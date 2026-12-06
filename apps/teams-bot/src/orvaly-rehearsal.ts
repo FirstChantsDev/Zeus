@@ -61,6 +61,39 @@ export const FEATURES_SCRIPT: Array<[string, string, 'guest'?]> = [
     ['Maya', 'Clarus, recap.'],
 ];
 
+/**
+ * A realistic run of the Monday 7 Dec call with Orvaly's founder (a guest).
+ * Brief: project "Orvaly partnership", owner "Calvin", conditions
+ *   Date and time of the next follow-up call
+ *   What the follow-up call will cover
+ *   Which Orvaly agent roadmap items Clarus will build on
+ *   Which Clarus roadmap item to prioritise for Orvaly
+ * Needs the two 30 Nov "Orvaly partnership" decisions in the ledger.
+ */
+export const MONDAY_SCRIPT: Array<[string, string, 'guest'?]> = [
+    ['Calvin', 'Thanks for making time today. Clarus is sitting in with us.'],
+    // The ledger, from the team: should name both 30 Nov decisions.
+    ['Calvin', 'Clarus, what did we agree last time?'],
+    ['Founder', 'Right. On our side the agent roadmap has three things: shared memory across calls, agents that act between calls, and a public agent marketplace.', 'guest'],
+    // Agreed with a condition: should be held, not final.
+    ['Founder', 'Shared memory is the one you should build on, subject to it shipping in Q1.', 'guest'],
+    ['Calvin', 'Our roadmap has three items too: the decision ledger, follow-up drafting, and the clash checks.'],
+    // A pick with no reason yet: Clarus should ask why.
+    ['Founder', "Let's prioritise the decision ledger for Orvaly.", 'guest'],
+    ['Calvin', 'Good, that works for us.'],
+    ['Founder', 'The reason is our customers keep asking where a decision was actually made.', 'guest'],
+    // The owner adds a condition; the founder then settles it.
+    ['Calvin', "Clarus, add a condition: who on Orvaly's side is my contact for the integration."],
+    ['Founder', 'That will be Priya. She runs our partner integrations.', 'guest'],
+    // A new follow-up date, outright: the clash with the 7 December meeting on record.
+    ['Calvin', "Let's meet again on Thursday the 10th of December at 2pm. That's final."],
+    ['Founder', 'Thursday at 2pm works for me.', 'guest'],
+    ['Calvin', "And that follow-up covers the ledger integration plan and Priya's technical questions."],
+    ['Founder', "Agreed, that's what we'll cover.", 'guest'],
+    ['Calvin', 'Clarus, recap.'],
+    ['Calvin', 'Thanks everyone, talk on Thursday.'],
+];
+
 /** The stand-in seat join_call hands back, exactly as the real one does. */
 const SEAT = 'rehearsal-seat';
 
@@ -130,8 +163,10 @@ if (require.main === module) {
     const gi = args.indexOf('--gap');
     const gapMs = gi >= 0 ? Number(args[gi + 1]) * 1000 : 4000;
     // --script features: the ledger-in-the-call run (after an Atlas run).
+    // --script monday: the Monday 7 Dec call with Orvaly's founder.
     const si = args.indexOf('--script');
-    const script = si >= 0 && args[si + 1] === 'features' ? FEATURES_SCRIPT : ATLAS_SCRIPT;
+    const scripts: Record<string, Array<[string, string, 'guest'?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT };
+    const script = (si >= 0 && scripts[args[si + 1]]) || ATLAS_SCRIPT;
     void startRehearsal({ gapMs, endAfter: args.includes('--end'), script }).then(({ url }) => {
         console.log(`Rehearsal Orvaly call on ${url} - the script starts when Clarus first listens.\n`);
     });
