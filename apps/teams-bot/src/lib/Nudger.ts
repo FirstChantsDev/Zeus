@@ -418,7 +418,10 @@ export class Nudger {
             '1e. ASK FOR THE REASON. Look at the CLOSED conditions marked "NO reason on record, not yet',
             '   asked". ' + (this.reasonsRequired
                 ? 'Your owner requires a reason for EVERY decision: if any such condition exists and'
-                : 'If one of them is CONSEQUENTIAL (it sets a date, money, scope, an owner or an approval) and'),
+                // "a date" alone made Clarus ask "what's the reason for meeting on
+                // Thursday?" in the 6 Dec Monday rehearsal - booking the next call
+                // and its agenda are logistics, not decisions that need a why.
+                : 'If one of them is CONSEQUENTIAL (it sets a deadline or launch date, money, scope, an owner or an approval - NOT meeting logistics such as when the next call is or what it will cover) and'),
             '   nobody has stated the reason in the conversation, set reasonAsk to ONE short, friendly',
             '   question for the room, e.g. "[CLARUS] For the log, what\'s the reason for going on the 14th?"',
             '   Ask about one condition at most. Never suggest a reason yourself. Otherwise reasonAsk is null.',
