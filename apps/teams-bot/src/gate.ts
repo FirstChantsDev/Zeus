@@ -615,7 +615,7 @@ const main = async () => {
         if (isRecapRequest(text, CALL_NAME)) postRecap(speaker, text);
         // Named Clarus but asked for nothing ("Clarus joins with its own
         // browser bot"): still a statement the ledger may have moved past.
-        else maybeFlagOutdated({ speaker, text });
+        else maybeFlagOutdated({ speaker, text: asHeardByClarus(text) });
     };
     const dropSpoken = (speaker: string | undefined) => {
         if (pendingSpoken && speaker && pendingSpoken.speaker.toLowerCase() === speaker.toLowerCase()) {
@@ -624,19 +624,52 @@ const main = async () => {
         }
     };
 
+    // The ledger check needs whole sentences too. Live, "And just so you
+    // know, Clarice joins this call with this" / "own browser bot." arrived
+    // as two lines; checked one at a time, neither said anything the record
+    // contradicts, and the "Heads up" never came (6 Dec, run 2). A line that
+    // ends without a full stop or question mark is unfinished: it waits a
+    // few seconds for the same speaker's next line. A finished one is checked
+    // straight away, so whole sentences get no added delay.
+    const STATEMENT_WAIT_MS = 6000;
+    // The ledger check reads "Clarice joins this call with its own browser
+    // bot" as being about someone called Clarice, and stays quiet (6 Dec
+    // rehearsal of the live mishearing). For THAT check only, the known
+    // mishearings of the agent's own name mean Clarus; the transcript keeps
+    // exactly what was heard.
+    const asHeardByClarus = (text: string) =>
+        CALL_NAME.toLowerCase() === 'clarus' ? text.replace(/\bclar(?:ice|isse|is)\b/gi, 'Clarus') : text;
+    let pendingStatement: { speaker: string, parts: string[], timer: ReturnType<typeof setTimeout> } | null = null;
+    const flushStatement = () => {
+        if (!pendingStatement) return;
+        const { speaker, parts, timer } = pendingStatement;
+        pendingStatement = null;
+        clearTimeout(timer);
+        maybeFlagOutdated({ speaker, text: asHeardByClarus(parts.join(' ')) });
+    };
+    const gatherStatement = (line: { speaker: string, text: string }) => {
+        const sameSpeaker = pendingStatement && pendingStatement.speaker.toLowerCase() === line.speaker.toLowerCase();
+        if (!sameSpeaker) flushStatement(); // a different speaker: the earlier sentence is over
+        const parts = sameSpeaker ? [...pendingStatement!.parts, line.text] : [line.text];
+        if (pendingStatement) clearTimeout(pendingStatement.timer);
+        pendingStatement = { speaker: line.speaker, parts, timer: setTimeout(flushStatement, STATEMENT_WAIT_MS) };
+        if (/[.?!]["')\]]?\s*$/.test(line.text)) flushStatement();
+    };
+
     const handleLine = (line: { speaker: string, text: string, ts: string }) => {
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
         if (PLATFORM === 'orvaly') {
-            const sameSpeaker = pendingSpoken && pendingSpoken.speaker.toLowerCase() === line.speaker.toLowerCase();
-            if (sameSpeaker) {
-                pendingSpoken!.parts.push(line.text); // the rest of the sentence
+            const isSame = (p: { speaker: string } | null) => Boolean(p) && p!.speaker.toLowerCase() === line.speaker.toLowerCase();
+            if (isSame(pendingSpoken)) {
+                pendingSpoken!.parts.push(line.text); // the rest of the request
             } else {
-                if (pendingSpoken) flushSpoken(); // someone else spoke: that sentence is over
+                if (pendingSpoken) flushSpoken(); // someone else spoke: that request is over
                 if (namesAgent(line.text, CALL_NAME) || isRecapRequest(line.text, CALL_NAME)) {
+                    flushStatement(); // a request starts: any half-said statement is over
                     pendingSpoken = { speaker: line.speaker, parts: [line.text], timer: setTimeout(flushSpoken, SPOKEN_WAIT_MS) };
                 } else {
-                    maybeFlagOutdated(line);
+                    gatherStatement(line);
                 }
             }
         }

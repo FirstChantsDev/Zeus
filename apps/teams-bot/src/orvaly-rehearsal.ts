@@ -103,8 +103,10 @@ export const DEMO_SCRIPT: Array<[string, string, 'guest'?]> = [
     ['Calvin', 'Thanks for joining. Clarus is in the call with us today.'],
     // 1. Memory across meetings.
     ['Calvin', 'Clarus, what did we agree last time?'],
-    // 2. Catching an out-of-date statement.
-    ['Calvin', 'And just so you know, Clarus joins this call with its own browser bot.'],
+    // 2. Catching an out-of-date statement - split and misheard exactly as
+    // live transcription delivered it on 6 Dec.
+    ['Calvin', 'And just so you know, Clarice joins this call with this'],
+    ['Calvin', '...own browser bot.'],
     ['Calvin', "Actually, good catch - it's your agent connector, of course."],
     // 3. A yes with a condition is held, not final.
     ['Calvin', 'Which of your agent roadmap items should we build on?'],
