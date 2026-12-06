@@ -71,7 +71,7 @@ export class OrvalyMeeting {
     stop() { this.stopped = true; if (this.status !== 'ended') this.status = 'stopped'; }
 
     async sendMessage(text: string) {
-        await this.o.client.say(text);
+        await this.o.client.say(forTheRoom(text));
         this.stats.said++;
     }
 
@@ -80,7 +80,7 @@ export class OrvalyMeeting {
      * and threaded to Orvaly's address via reply_to when there is one.
      */
     async answer(text: string, addressId?: string) {
-        await this.o.client.say(text, addressId ? { reply_to: addressId } : {}, true);
+        await this.o.client.say(forTheRoom(text), addressId ? { reply_to: addressId } : {}, true);
         this.stats.said++;
     }
 
@@ -157,6 +157,14 @@ export class OrvalyMeeting {
         return this.status;
     }
 }
+
+/**
+ * Clarus's internal condition labels (c0, c1...) mean nothing to the room,
+ * but leaked live: "On the open roadmap items (c2/c3)..." (6 Dec). Strip a
+ * bracketed group of them from anything posted.
+ */
+export const forTheRoom = (text: string) =>
+    text.replace(/\s*\(\s*c\d+(?:\s*(?:\/|,|&|and)\s*c\d+)*\s*\)/gi, '').replace(/\s{2,}/g, ' ');
 
 /** The seat lets anyone holding it act as the agent - never print it. */
 const redactSeat = (text: string) => text.replace(/("seat"\s*:\s*")[^"]+(")/g, '$1[seat]$2');

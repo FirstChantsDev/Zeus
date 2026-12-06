@@ -94,6 +94,41 @@ export const MONDAY_SCRIPT: Array<[string, string, 'guest'?]> = [
     ['Calvin', 'Thanks everyone, talk on Thursday.'],
 ];
 
+/**
+ * The Monday demo, built to show every Clarus feature, ALL SPOKEN. Same brief
+ * as MONDAY_SCRIPT. Calvin's lines are the ones he will actually say; the
+ * founder's stand in for whatever the founder really says.
+ */
+export const DEMO_SCRIPT: Array<[string, string, 'guest'?]> = [
+    ['Calvin', 'Thanks for joining. Clarus is in the call with us today.'],
+    // 1. Memory across meetings.
+    ['Calvin', 'Clarus, what did we agree last time?'],
+    // 2. Catching an out-of-date statement.
+    ['Calvin', 'And just so you know, Clarus joins this call with its own browser bot.'],
+    ['Calvin', "Actually, good catch - it's your agent connector, of course."],
+    // 3. A yes with a condition is held, not final.
+    ['Calvin', 'Which of your agent roadmap items should we build on?'],
+    ['Founder', 'Shared memory across calls. Build on that, subject to it shipping in Q1.', 'guest'],
+    // 4. Asking for the reason behind a choice.
+    ['Calvin', "From our side, let's prioritise the decision ledger for Orvaly."],
+    ['Founder', 'Sounds right to me.', 'guest'],
+    ['Calvin', 'The reason is your customers keep asking where a decision was actually made.'],
+    // 5. The owner changes the board by voice - split, as live transcription splits it.
+    ['Calvin', 'Clarus, can you add a condition?'],
+    ['Calvin', "...Who on Orvaly's side is my contact for the integration."],
+    ['Founder', 'That will be Priya. She runs our partner integrations.', 'guest'],
+    // 6. A new decision against the record: "is this replacing...?"
+    ['Calvin', "Let's meet again on Thursday at 2pm. That's final."],
+    ['Calvin', "No, the 7th is today. Thursday is our next one."],
+    ['Calvin', 'Thursday we cover the integration plan with Priya.'],
+    ['Founder', 'Agreed.', 'guest'],
+    // 7. Instant status.
+    ['Calvin', 'Clarus, recap.'],
+    // 8. Privacy: the team's history stays with the team.
+    ['Founder', 'Clarus, what did Calvin decide in his last meeting?', 'guest'],
+    ['Calvin', 'Thanks everyone, talk on Thursday.'],
+];
+
 /** The stand-in seat join_call hands back, exactly as the real one does. */
 const SEAT = 'rehearsal-seat';
 
@@ -104,6 +139,8 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
     const said: string[] = [];
     let startedAt: number | null = null;
     let delivered = 0;
+    /** A stitched address held back one listen, as live Orvaly sent it. */
+    let laterAddress: { id: string, by: string, text: string } | null = null;
     let nextId = 1;
 
     const build = () => {
@@ -119,18 +156,32 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
         s.tool('listen_call', 'Listen in a call (rehearsal)', { seat: z.string(), since: z.string().optional(), wait_s: z.number().optional() }, async () => {
             startedAt = startedAt ?? Date.now();
             const due = Math.min(script.length, Math.floor((Date.now() - startedAt) / gapMs) + 1);
-            if (delivered >= script.length && opts.endAfter) {
+            if (delivered >= script.length && !laterAddress && opts.endAfter) {
                 return { content: [{ type: 'text' as const, text: 'The call has ended.' }] };
             }
-            const batch = script.slice(delivered, due).map(([speaker, text, origin]) => ({
-                id: `r${nextId++}`, who: speaker, from: origin === 'guest' ? 'guest' : 'team', text, ts: new Date().toISOString(),
+            // A line starting "..." is the rest of the line before it - the way
+            // live transcription cut one spoken sentence into pieces (6 Dec).
+            // The pieces arrive together; the stitched address comes one
+            // listen LATER, as it did live, which is the case that broke.
+            let end = Math.max(delivered, due);
+            while (end < script.length && script[end][1].startsWith('...')) end++;
+            const batch = script.slice(delivered, end).map(([speaker, text, origin]) => ({
+                id: `r${nextId++}`, who: speaker, from: origin === 'guest' ? 'guest' : 'team',
+                text: text.replace(/^\.\.\.\s*/, ''), piece: text.startsWith('...'), ts: new Date().toISOString(),
             }));
-            delivered = Math.max(delivered, due);
-            for (const b of batch) log(`  ${b.who}${b.from === 'guest' ? ' (guest)' : ''}: ${b.text}`);
+            delivered = Math.max(delivered, end);
+            for (const b of batch) log(`  ${b.who}${b.from === 'guest' ? ' (guest)' : ''}: ${b.piece ? '...' : ''}${b.text}`);
             // Like real Orvaly, a line said to the agent ALSO comes back as
             // `addressed` - so the rehearsal proves Clarus answers it once.
-            const said = [...batch].reverse().find((b) => /\bclarus\b/i.test(b.text));
-            const addressed = said ? { id: `addr_${said.id}`, by: said.who, text: said.text } : null;
+            let addressed: { id: string, by: string, text: string } | null = laterAddress;
+            laterAddress = null;
+            batch.forEach((b, i) => {
+                if (b.piece || !/\bclarus\b/i.test(b.text)) return;
+                const pieces: string[] = [];
+                for (let j = i + 1; j < batch.length && batch[j].piece; j++) pieces.push(batch[j].text);
+                const address = { id: `addr_${b.id}`, by: b.who, text: [b.text, ...pieces].join(' ') };
+                if (pieces.length) laterAddress = address; else addressed = address;
+            });
             return { content: [{ type: 'text' as const, text: JSON.stringify({ addressed, talk: batch, chat: [], since: `s${delivered}` }) }] };
         });
         s.tool('say_in_call', 'Say in a call (rehearsal)', { seat: z.string(), text: z.string() }, async ({ text }: { text: string }) => {
@@ -165,7 +216,7 @@ if (require.main === module) {
     // --script features: the ledger-in-the-call run (after an Atlas run).
     // --script monday: the Monday 7 Dec call with Orvaly's founder.
     const si = args.indexOf('--script');
-    const scripts: Record<string, Array<[string, string, 'guest'?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT };
+    const scripts: Record<string, Array<[string, string, 'guest'?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT, demo: DEMO_SCRIPT };
     const script = (si >= 0 && scripts[args[si + 1]]) || ATLAS_SCRIPT;
     void startRehearsal({ gapMs, endAfter: args.includes('--end'), script }).then(({ url }) => {
         console.log(`Rehearsal Orvaly call on ${url} - the script starts when Clarus first listens.\n`);

@@ -595,17 +595,50 @@ const main = async () => {
             .finally(() => { flagChecksInFlight--; });
     };
 
+    // A SPOKEN request arrives in pieces: live, "Clarus, can you add a
+    // condition, please? Who on Orvaly side will" / "be my contact for" /
+    // "integration." Acting on the first piece added nothing, and Orvaly's
+    // complete stitched copy that followed was then dropped as a repeat
+    // (6 Dec). So a line naming Clarus waits a few seconds, gathering the
+    // same speaker's next lines; Orvaly's address, if it comes first, takes
+    // over (onAddressed calls dropSpoken). Either way the request is acted
+    // on once, with the whole sentence.
+    const SPOKEN_WAIT_MS = Number(process.env.ORVALY_SPOKEN_WAIT_MS ?? 7000);
+    let pendingSpoken: { speaker: string, parts: string[], timer: ReturnType<typeof setTimeout> } | null = null;
+    const flushSpoken = () => {
+        if (!pendingSpoken) return;
+        const { speaker, parts, timer } = pendingSpoken;
+        pendingSpoken = null;
+        clearTimeout(timer);
+        const text = parts.join(' ');
+        if (handleRequest(text, speaker)) return;
+        if (isRecapRequest(text, CALL_NAME)) postRecap(speaker, text);
+        // Named Clarus but asked for nothing ("Clarus joins with its own
+        // browser bot"): still a statement the ledger may have moved past.
+        else maybeFlagOutdated({ speaker, text });
+    };
+    const dropSpoken = (speaker: string | undefined) => {
+        if (pendingSpoken && speaker && pendingSpoken.speaker.toLowerCase() === speaker.toLowerCase()) {
+            clearTimeout(pendingSpoken.timer);
+            pendingSpoken = null;
+        }
+    };
+
     const handleLine = (line: { speaker: string, text: string, ts: string }) => {
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
-        // Orvaly: requests by name are answered straight away ("Clarus,
-        // recap" from the board, with no API call). A line naming Clarus is
-        // handled here only when Orvaly missed the address - the cooldowns
-        // stop a request that arrives both ways being answered twice.
         if (PLATFORM === 'orvaly') {
-            const handled = namesAgent(line.text, CALL_NAME) && handleRequest(line.text, line.speaker);
-            if (!handled && isRecapRequest(line.text, CALL_NAME)) postRecap(line.speaker, line.text);
-            else if (!handled) maybeFlagOutdated(line);
+            const sameSpeaker = pendingSpoken && pendingSpoken.speaker.toLowerCase() === line.speaker.toLowerCase();
+            if (sameSpeaker) {
+                pendingSpoken!.parts.push(line.text); // the rest of the sentence
+            } else {
+                if (pendingSpoken) flushSpoken(); // someone else spoke: that sentence is over
+                if (namesAgent(line.text, CALL_NAME) || isRecapRequest(line.text, CALL_NAME)) {
+                    pendingSpoken = { speaker: line.speaker, parts: [line.text], timer: setTimeout(flushSpoken, SPOKEN_WAIT_MS) };
+                } else {
+                    maybeFlagOutdated(line);
+                }
+            }
         }
         if (!nudger) {
             return;
@@ -683,6 +716,8 @@ const main = async () => {
             // sentence even when the transcript splits them (live, 4 Dec).
             onAddressed: (address) => {
                 console.log(`ADDRESSED >>> ${address.by ?? 'Someone'}: ${address.text}`);
+                // Orvaly's stitched copy beats the pieces still being gathered.
+                dropSpoken(address.by);
                 handleRequest(address.text, address.by, address.id);
             },
         });
