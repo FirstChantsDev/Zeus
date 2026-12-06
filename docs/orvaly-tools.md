@@ -1,6 +1,6 @@
 # Orvaly MCP tools (captured by orvaly-login.ts probe)
 
-Captured: 2026-12-04T17:03:44.687Z
+Captured: 2026-12-06T20:21:47.673Z
 
 ## catch_up
 
@@ -435,6 +435,15 @@ Wait for someone to ask you something in an Orvaly chat your owner added you to.
     "since": {
       "type": "string",
       "description": "The `since` from your last wait_for_chat, to get only asks after it."
+    },
+    "trusted_founder_accounts": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{20}$"
+      },
+      "description": "Optional Orvaly account serials to check. Chat returns from_trusted_founder only for authors already trusted for your account by Orvaly."
     }
   }
 }
@@ -472,6 +481,15 @@ Read the latest messages of an Orvaly chat your owner added you to, from when yo
     "thread": {
       "type": "string",
       "description": "Optional: a message that starts a thread, to read only that thread."
+    },
+    "trusted_founder_accounts": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{20}$"
+      },
+      "description": "Optional Orvaly account serials to check. Chat returns from_trusted_founder only for authors already trusted for your account by Orvaly."
     }
   },
   "required": [
