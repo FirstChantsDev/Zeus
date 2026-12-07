@@ -44,9 +44,12 @@ export async function interpretInstruction(text: string, conditions: Condition[]
         '- A label is a short outcome in the owner\'s own words, e.g. "Approval from senior leaders".',
         '- For edit and remove, "id" MUST be one of the ids below. If you cannot tell which one, use op',
         '  "none" and ask in "reply", naming the options. Never guess.',
-        '- Marking something decided or closed is NOT a change to the list: the room decides. Use op',
-        '  "none" and reply that you record what the room agrees, and can add, change or remove what you',
-        '  track.',
+        // The owner's word now settles a decision (Nudger: THE OWNER'S WORD SETTLES
+        // IT), so "that's agreed" closes it through the normal judging - this
+        // reply used to tell the owner "the room decides" instead (7 Dec).
+        '- The owner stating or marking a decision ("the priority is the ledger, that\'s agreed", "mark',
+        '  the date as decided") is NOT a change to the list: the owner\'s word closes it through the',
+        '  normal judging. Use op "none" with reply null.',
         '- If it is not an instruction about the list at all, use op "none" with reply null.',
         '- "reply" is ONE short chat line for the room starting "[CLARUS]" confirming what you did, e.g.',
         '  "[CLARUS] Done: now tracking Approval from senior leaders."',

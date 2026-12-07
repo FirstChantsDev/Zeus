@@ -369,6 +369,20 @@ export class Nudger {
             'finance signs off", "fine as long as the pen test passes" all fail (c): the status is "held",',
             'never "closed". VAGUE assent fails (a) or (b): "sounds fine I think", "probably Tom", "should',
             'be ok" stay "open" with the reason starting "Unclear wording:".',
+            // The owner asked for this (7 Dec): in the live Orvaly runs they had to
+            // repeat each decision several times, partly because Orvaly never
+            // transcribed the other person in the call, so no "yes" could arrive.
+            ...(this.ownerName ? [
+                '',
+                `THE OWNER'S WORD SETTLES IT. ${this.ownerName} owns this meeting. When ${this.ownerName} names an`,
+                'outcome for a condition, it is decided on their word alone: "closed", with their line as the',
+                'evidence, even if nobody else has replied and even if they hedge it ("I think", "maybe", "we',
+                'should", "it was gonna be"). The ONLY thing that keeps it from closing: they explicitly attach a',
+                'condition ("subject to", "as long as", "once", "if", "pending", "depending on") - then it is',
+                '"held", with heldOn. A question they put to the room ("when should we meet?", "should we',
+                'prioritise X?") names no outcome and settles nothing. Everyone else is judged by the standard',
+                'above.',
+            ] : []),
             '',
             '1. JUDGE every OPEN condition:',
             '   - status: "closed" if it meets the decision standard above (the agreement may unfold across',
