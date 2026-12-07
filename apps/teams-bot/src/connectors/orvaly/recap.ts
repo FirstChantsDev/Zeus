@@ -53,6 +53,20 @@ export const namesAgent = (text: string, callName = 'clarus') =>
     new RegExp(`\\b${callName}\\b`, 'i').test(text)
     || (callName.toLowerCase() === 'clarus' && new RegExp(`\\b${MISHEARD_CLARUS}\\s*[,.!?]`, 'i').test(text));
 
+/**
+ * Said TO Clarus, not just mentioning it: the name opens a sentence ("Clarus,
+ * ...", "Hey Clarus, ...", "So, Clarus, ...") or closes one (", Clarus?"). Live
+ * on 7 Dec the founder said "preliminary scores for Clarus as well... our
+ * previous calls" and "any specific additions for Clarus, please do add it"
+ * to HIS agent; Clarus answered both - a ledger reply and "Only Calvin can
+ * change what I'm tracking".
+ */
+export const saysToClarus = (text: string, callName = 'clarus') => {
+    const name = callName.toLowerCase() === 'clarus' ? `(?:clarus|${MISHEARD_CLARUS})` : callName;
+    return new RegExp(`(^|[.!?]\\s*)((hey|hi|ok|okay|so|and|right|yeah|actually)[,]?\\s+)?${name}\\b`, 'i').test(text.trim())
+        || new RegExp(`,\\s*${name}\\s*[?.!]?\\s*$`, 'i').test(text.trim());
+};
+
 /** The question with the name in front taken off, for the ledger's word match. */
 export const ledgerQuestion = (text: string, callName = 'clarus') =>
     text.replace(new RegExp(`^[\\s\\S]*\\b(?:${callName}|${MISHEARD_CLARUS})\\b[\\s,.!?]*`, 'i'), '').trim() || text.trim();

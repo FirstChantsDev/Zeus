@@ -116,7 +116,7 @@ export class OrvalyMeeting {
                 const chunks = parseTranscript(res);
                 // Before the address: a guest whose first words ARE the ask
                 // arrives in this same reply, and must already count as a guest.
-                for (const c of chunks) if (c.origin === 'guest' && c.speaker) this.guests.add(c.speaker.toLowerCase());
+                for (const c of chunks) if ((c.origin === 'guest' || c.origin === 'other') && c.speaker) this.guests.add(c.speaker.toLowerCase());
                 const address = readAddressed(res);
                 if (address && !this.seenAddresses.has(address.id)) {
                     this.seenAddresses.add(address.id);

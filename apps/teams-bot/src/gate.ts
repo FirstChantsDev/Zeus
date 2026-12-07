@@ -29,7 +29,7 @@ import { conditions, applyBrief } from './conditions';
 import { OrvalyClient } from './connectors/orvaly/client';
 import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
-import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion } from './connectors/orvaly/recap';
+import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus } from './connectors/orvaly/recap';
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 
 /**
@@ -563,6 +563,9 @@ const main = async () => {
     // Route one sentence said TO Clarus. The ledger question is checked first
     // so "what did we change on the vendor?" is never read as an instruction.
     const handleRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
+        // From anyone but the owner, only words said TO Clarus are a request -
+        // a mention in passing ("scores for Clarus") is someone talking about it.
+        if (!isOwner(speaker, ownerName) && !saysToClarus(text, CALL_NAME)) return false;
         const request = classifyRequest(text);
         if (request === 'ledger') { answerLedgerQuestion(text, speaker, replyTo); return true; }
         if (looksLikeInstruction(text)) { handleInstruction(text, speaker, replyTo); return true; }
