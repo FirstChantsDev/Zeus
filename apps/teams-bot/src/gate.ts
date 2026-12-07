@@ -749,6 +749,12 @@ const main = async () => {
             // sentence even when the transcript splits them (live, 4 Dec).
             onAddressed: (address) => {
                 console.log(`ADDRESSED >>> ${address.by ?? 'Someone'}: ${address.text}`);
+                // Orvaly flags FOLLOW-ON lines as addressed too, not only lines that
+                // say Clarus's name. Live on 7 Dec the founder said "...we want to
+                // basically create..." with no name, Orvaly flagged it, and Clarus
+                // answered "Only Calvin can change what I'm tracking." From anyone
+                // but the owner, act only when they actually say the name.
+                if (!isOwner(address.by, ownerName) && !namesAgent(address.text, CALL_NAME)) return;
                 // Orvaly's stitched copy beats the pieces still being gathered.
                 dropSpoken(address.by);
                 handleRequest(address.text, address.by, address.id);
