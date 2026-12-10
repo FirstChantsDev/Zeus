@@ -7,7 +7,10 @@ import type { Condition } from '../../conditions';
  */
 // "summarize" / "summarise" are how people actually asked on the live call
 // (4 Dec) - "summary" alone missed it, and the request went unanswered.
-const RECAP_WORDS = '(recap|sum ?up|summar(?:y|ise|ize)|where are we|status)';
+// "could you just confirm if all the decisions of this call have been closed
+// now?" (7 Dec) got no answer: it is a recap in other words. These need no
+// model call, so they still work when the API credit has run out.
+const RECAP_WORDS = "(recap|sum ?up|summar(?:y|ise|ize)|where are we|status|all (?:the |our |of the )?decisions|what'?s (?:still )?(?:open|left)|(?:anything|what) (?:is |'s )?(?:still )?(?:open|left open)|(?:still|left) open)";
 
 // Live transcription misheard "Clarus" as "Clarice" and "Claris" (4 Dec), and
 // Orvaly then did not flag the line as addressed either. Accept those

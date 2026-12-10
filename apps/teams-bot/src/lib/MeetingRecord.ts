@@ -55,6 +55,7 @@ export type AuditEvent = {
         | 'ledger-asked'
         | 'ledger-flagged'
         | 'condition-removed'
+        | 'condition-parked'
         | 'owner-instruction'
         | 'decision-superseded'
         | 'proof-attached'

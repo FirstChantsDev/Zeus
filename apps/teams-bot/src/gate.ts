@@ -308,6 +308,9 @@ const main = async () => {
     // Everything the agent says - self-driven nudges and owner steers alike -
     // goes through one queue, one message at a time, in order.
     let nudgeQueue: Promise<void> = Promise.resolve();
+    /** A judgement is queued and not yet started - further lines ride on it */
+    let judgementWaiting = false;
+    let latestLineRecord: TranscriptRecord | null = null;
 
     // The owner's private cockpit - a tiny web server inside this same
     // process, serving the briefing screen first and the live board after.
@@ -679,8 +682,24 @@ const main = async () => {
         if (!nudger) {
             return;
         }
+        const parked = nudger.parkIfAsked(line.text);
+        if (parked) {
+            console.log(`PARKED >>> ${parked.label} - ${line.speaker} asked to come back to it; no nudges until the last few minutes`);
+            record.log('condition-parked', `Parked until the end: "${parked.label}" (${line.speaker}: "${line.text}")`, { id: parked.id, label: parked.label, speaker: line.speaker });
+        }
+        latestLineRecord = transcriptRecord;
+        // One judgement waiting is enough: it reads the whole window when it
+        // runs, so it already covers every line that arrived meanwhile. Orvaly
+        // delivers lines in bursts, and judging each one separately (7 Dec)
+        // cost a model call per line and drained the credit mid-demo.
+        if (judgementWaiting) {
+            return;
+        }
+        judgementWaiting = true;
         nudgeQueue = nudgeQueue
             .then(async () => {
+                judgementWaiting = false;
+                const lineRecord = latestLineRecord;
                 // Phase 4: the brain judges a rolling window of the
                 // conversation (newest line included, added above),
                 // plus where the meeting stands against the clock.
@@ -688,7 +707,7 @@ const main = async () => {
                     transcript: cockpit.recentTranscript(40),
                     time: cockpit.timeState(),
                 });
-                await handleDecision(decision, transcriptRecord);
+                await handleDecision(decision, lineRecord);
             })
             .catch((error) => {
                 console.error('Nudge pipeline error:', error);
