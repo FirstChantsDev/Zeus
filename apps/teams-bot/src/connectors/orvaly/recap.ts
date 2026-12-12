@@ -10,14 +10,21 @@ import type { Condition } from '../../conditions';
 // "could you just confirm if all the decisions of this call have been closed
 // now?" (7 Dec) got no answer: it is a recap in other words. These need no
 // model call, so they still work when the API credit has run out.
-const RECAP_WORDS = "(recap|sum ?up|summar(?:y|ise|ize)|where are we|status|all (?:the |our |of the )?decisions|what'?s (?:still )?(?:open|left)|(?:anything|what) (?:is |'s )?(?:still )?(?:open|left open)|(?:still|left) open)";
+// "Clarus, what are the decisions that we need to make on this call?" was
+// asked four times on the 12 Dec practice call and got no answer: the
+// natural ways of asking what is still to decide are recaps too.
+const RECAP_WORDS = "(recap|sum ?up|summar(?:y|ise|ize)|where are we|status|all (?:the |our |of the )?decisions"
+    + "|what are (?:the |our )?(?:decisions|conditions)|decisions (?:that )?(?:we |I )?(?:still )?(?:need|have|got|want|are going) to (?:make|take|reach)"
+    + "|what (?:do|should|must) we (?:still )?(?:need to |have to )?(?:decide|agree)|what are we (?:deciding|tracking)|what (?:are|is) (?:you|clarus) tracking"
+    + "|(?:the|our|today'?s) agenda|what'?s (?:still )?(?:open|left)|(?:anything|what) (?:is |'s )?(?:still )?(?:open|left open)|(?:still|left) open)";
 
 // Live transcription misheard "Clarus" as "Clarice" and "Claris" (4 Dec), and
 // Orvaly then did not flag the line as addressed either. Accept those
 // mishearings - but only when SAID TO someone ("Clarice, can you recap"),
 // because Clarice is also a real colleague's name: "Clarice from finance will
 // send the status" must not post a recap.
-const MISHEARD_CLARUS = 'clar(?:ice|isse|is)';
+// 12 Dec, real Orvaly: also "Klaus" and "Claris" for "Clarus".
+export const MISHEARD_CLARUS = '(?:clar(?:ice|isse|is|es)|[ck]laus|clorus)';
 
 export const isRecapRequest = (text: string, callName = 'clarus') =>
     new RegExp(`\\b${callName}\\b[\\s\\S]{0,40}\\b${RECAP_WORDS}\\b`, 'i').test(text)
@@ -46,7 +53,12 @@ const LEDGER_QUESTION = new RegExp([
 const THIS_CALL = /\b(so far|this call|this meeting|today)\b/i;
 
 /** Which request a sentence said to Clarus is, if any. */
+// "What do we still need to decide?" looks like a ledger question ("what...
+// decide") but asks about what is still ahead: that is this call's board.
+const STILL_TO_DECIDE = /\b(need|needs|have|has|got|still|going|want) to (decide|agree|settle|choose|pick|make)\b|\bstill (?:to )?(?:be )?decided\b/i;
+
 export const classifyRequest = (text: string): 'recap' | 'ledger' | null => {
+    if (STILL_TO_DECIDE.test(text) && asksForRecap(text)) return 'recap';
     if (LEDGER_QUESTION.test(text)) return THIS_CALL.test(text) ? 'recap' : 'ledger';
     return asksForRecap(text) ? 'recap' : null;
 };

@@ -29,7 +29,7 @@ import { conditions, applyBrief } from './conditions';
 import { OrvalyClient } from './connectors/orvaly/client';
 import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
-import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus } from './connectors/orvaly/recap';
+import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus, MISHEARD_CLARUS } from './connectors/orvaly/recap';
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 import { asksForCanvas, asksToReadDocument, asksAboutDocument, readNewestDocument, documentContext, answerFromDocument, readCanvasThings, boardEdits, canvasRefusal, type CallDocument, type CallTool } from './connectors/orvaly/workspace';
 import { resultText } from './connectors/orvaly/parse';
@@ -175,6 +175,8 @@ const main = async () => {
 
     // Everything the brain concludes lands here - from live caption lines
     // AND from immediate re-judgements after a condition edit/addition.
+    /** Requests Clarus is still working out an answer to: nudges wait for them. */
+    let answersInFlight = 0;
     const handleDecision = async (decision: LineDecision, transcriptRecord: TranscriptRecord | null) => {
         for (const id of decision.resolvedIds) {
             if (transcriptRecord) {
@@ -270,6 +272,13 @@ const main = async () => {
         // The Canvas follows the board once it has been put there.
         if ([decision.resolvedIds, decision.revisedIds, decision.reopenedIds, decision.heldIds, decision.releasedIds].some((ids) => ids.length)) {
             scheduleCanvasSync();
+        }
+        // Someone is asking Clarus something (still speaking, or the answer is
+        // being worked out): the answer comes first. On 12 Dec a nudge landed
+        // 4 seconds before "added", and the confirmation was lost under it.
+        if (decision.nudge && (answersInFlight > 0 || pendingSpoken)) {
+            console.log(`NUDGE HELD >>> (${decision.nudge.conditionId}) answering a request first: ${decision.nudge.text}`);
+            decision.nudge = null;
         }
         if (decision.nudge) {
             console.log(`NUDGE >>> (${decision.nudge.conditionId}) ${decision.nudge.text}`);
@@ -664,8 +673,8 @@ const main = async () => {
     // ONLY and only on an explicit instruction; it goes through the SAME
     // change the cockpit makes, so the board, audit trail and re-judging
     // behave exactly as a cockpit edit.
-    const handleInstruction = (text: string, speaker: string | undefined, replyTo?: string) => {
-        if (!chat || isRepeat(speaker, text)) return;
+    const handleInstruction = (text: string, speaker: string | undefined, replyTo?: string, skipRepeat = false) => {
+        if (!chat || (!skipRepeat && isRepeat(speaker, text))) return;
         if (!isOwner(speaker, ownerName) || orvaly?.isGuest(speaker)) {
             console.log(`INSTRUCTION >>> declined: ${speaker ?? 'someone'} is not the owner (${ownerName || 'no owner in the brief'})`);
             record.log('owner-instruction', `${speaker ?? 'Someone'} asked to change the conditions - declined, not the owner: "${text}"`, { text, speaker: speaker ?? null, declined: true });
@@ -679,6 +688,7 @@ const main = async () => {
             return;
         }
         if (!apiKey) return;
+        answersInFlight++;
         void interpretInstruction(text, conditions, apiKey)
             .then((instruction) => {
                 if (instruction.op === 'none') {
@@ -694,7 +704,8 @@ const main = async () => {
                 record.log('owner-instruction', `${speaker} told Clarus to ${instruction.op} a condition: "${text}" - ${result.ok ? 'done' : result.error}`, { text, speaker, op: instruction.op, ok: result.ok });
                 postToCall(reply, replyTo);
             })
-            .catch((error) => console.error('Instruction error:', error));
+            .catch((error) => console.error('Instruction error:', error))
+            .finally(() => { answersInFlight--; });
     };
 
     // Route one sentence said TO Clarus. The ledger question is checked first
@@ -706,7 +717,13 @@ const main = async () => {
         // The Canvas and documents first: "Clarus, update the canvas" and
         // "Clarus, add the board to the canvas" are not changes to the list.
         if (asksForCanvas(text)) { handleCanvas(text, speaker, replyTo); return true; }
-        if (asksToReadDocument(text)) { readDocument(text, speaker, replyTo); return true; }
+        if (asksToReadDocument(text)) {
+            readDocument(text, speaker, replyTo);
+            // "Read the document, and add a condition for the roadmap items"
+            // (12 Dec, real Orvaly): the add was dropped. Do both.
+            if (/\bconditions?\b/i.test(text) && looksLikeInstruction(text)) handleInstruction(text, speaker, replyTo, true);
+            return true;
+        }
         const request = classifyRequest(text);
         if (request === 'ledger') { answerLedgerQuestion(text, speaker, replyTo); return true; }
         if (asksAboutDocument(text)) {
@@ -787,7 +804,7 @@ const main = async () => {
     // mishearings of the agent's own name mean Clarus; the transcript keeps
     // exactly what was heard.
     const asHeardByClarus = (text: string) =>
-        CALL_NAME.toLowerCase() === 'clarus' ? text.replace(/\bclar(?:ice|isse|is)\b/gi, 'Clarus') : text;
+        CALL_NAME.toLowerCase() === 'clarus' ? text.replace(new RegExp(`\\b${MISHEARD_CLARUS}\\b`, 'gi'), 'Clarus') : text;
     let pendingStatement: { speaker: string, parts: string[], timer: ReturnType<typeof setTimeout> } | null = null;
     const flushStatement = () => {
         if (!pendingStatement) return;

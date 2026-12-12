@@ -155,6 +155,16 @@ export const WORKSPACE_SCRIPT: Array<[string, string, ('guest' | 'agent')?]> = [
     ['Calvin', 'Clarus, recap.'],
 ];
 
+/** The 12 Dec real-call misses: misheard name, natural "what's to decide", two asks at once. */
+export const FIXES_SCRIPT: Array<[string, string, ('guest' | 'agent')?]> = [
+    ['Calvin', 'Thanks for joining, quick one today.'],
+    ['Calvin', 'Klaus, what are the decisions that we need to make on this call.'],
+    ['Calvin', 'Claris, read the document and add a condition for which roadmap items we go forward with.'],
+    ['Calvin', 'Clarus, what do we still need to decide?'],
+    ['Calvin', 'Klaus from finance sent the agenda yesterday.'],
+    ['Calvin', "Let's meet again next Thursday."],
+];
+
 const SCOPE_DOC = [
     '# Scope: outside agents on the Orvaly Canvas',
     '',
@@ -279,7 +289,7 @@ if (require.main === module) {
     // --script features: the ledger-in-the-call run (after an Atlas run).
     // --script monday: the Monday 7 Dec call with Orvaly's founder.
     const si = args.indexOf('--script');
-    const scripts: Record<string, Array<[string, string, ('guest' | 'agent')?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT, demo: DEMO_SCRIPT, workspace: WORKSPACE_SCRIPT };
+    const scripts: Record<string, Array<[string, string, ('guest' | 'agent')?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT, demo: DEMO_SCRIPT, workspace: WORKSPACE_SCRIPT, fixes: FIXES_SCRIPT };
     const script = (si >= 0 && scripts[args[si + 1]]) || ATLAS_SCRIPT;
     void startRehearsal({ gapMs, endAfter: args.includes('--end'), script, guestCanvas: args.includes('--guest-canvas') }).then(({ url }) => {
         console.log(`Rehearsal Orvaly call on ${url} - the script starts when Clarus first listens.\n`);
