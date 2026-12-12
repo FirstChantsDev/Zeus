@@ -28,7 +28,9 @@ function fromObject(o: any): TranscriptChunk | null {
     : rawTs;
   const id = o?.id ?? o?.seq ?? hash(`${speaker ?? ""}|${ts ?? ""}|${text}`);
   const origin = typeof o?.from === "string" ? o.from.toLowerCase() : undefined;
-  return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined, origin };
+  const line = typeof o?.line === "string" ? o.line : undefined;
+  const agentOwner = typeof o?.agent?.owner === "string" ? o.agent.owner : undefined;
+  return { id: String(id), speaker: speaker ? String(speaker) : undefined, text: text.trim(), ts: ts ? String(ts) : undefined, origin, line, agentOwner };
 }
 
 /**

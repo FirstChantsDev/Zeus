@@ -112,6 +112,14 @@ export class OrvalyClient {
         return this.seat ? { seat: this.seat, ...args } : args;
     }
 
+    /** Whether Orvaly offers a tool by this name (the Canvas and document tools are newer). */
+    hasTool(name: string) { return this.toolList.some((t) => t.name === name); }
+
+    /** Any other call tool (documents, Canvas), with the seat added. Not rate-limited like say. */
+    async callWithSeat(name: string, args: Record<string, unknown> = {}) {
+        return this.callTool(name, this.withSeat(args));
+    }
+
     async listen(args: Record<string, unknown> = {}) {
         return this.callTool(this.toolNames().listen, this.withSeat(args));
     }

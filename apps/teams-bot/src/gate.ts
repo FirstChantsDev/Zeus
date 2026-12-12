@@ -31,6 +31,8 @@ import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
 import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus } from './connectors/orvaly/recap';
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
+import { asksForCanvas, asksToReadDocument, asksAboutDocument, readNewestDocument, documentContext, answerFromDocument, readCanvasThings, boardEdits, canvasRefusal, type CallDocument, type CallTool } from './connectors/orvaly/workspace';
+import { resultText } from './connectors/orvaly/parse';
 
 /**
  * Which meeting platform the agent joins. 'teams' (default) is the original
@@ -265,6 +267,10 @@ const main = async () => {
             record.log('rationale-asked', `Asked the room for the reason: ${decision.reasonAsk.text}`, { conditionId: decision.reasonAsk.conditionId, text: decision.reasonAsk.text });
             await chat!.sendMessage(decision.reasonAsk.text);
         }
+        // The Canvas follows the board once it has been put there.
+        if ([decision.resolvedIds, decision.revisedIds, decision.reopenedIds, decision.heldIds, decision.releasedIds].some((ids) => ids.length)) {
+            scheduleCanvasSync();
+        }
         if (decision.nudge) {
             console.log(`NUDGE >>> (${decision.nudge.conditionId}) ${decision.nudge.text}`);
             cockpit.addNudge({ text: decision.nudge.text, conditionId: decision.nudge.conditionId });
@@ -275,6 +281,9 @@ const main = async () => {
 
     // Phase 5: the owner's name from the brief, for the greeting.
     let ownerName = '';
+    /** The brief's context line and meeting name - kept so a document read mid-call adds to it, and for the Canvas title */
+    let briefContext = '';
+    let meetingTitle = '';
     // Phase 18 M4: the brief's project - which ledger entries a closing decision is checked against.
     let ledgerProject = '';
     // A ledger entry is raised in the call at most ONCE a meeting, by
@@ -333,6 +342,8 @@ const main = async () => {
         onSetup: (brief) => {
             applyBrief(brief.labels);
             nudger?.setContext(brief.context);
+            briefContext = brief.context;
+            meetingTitle = brief.meetingName;
             nudger?.setOwner(brief.ownerName); // Phase 5: lets the agent flag "the room needs you"
             nudger?.setReasonsRequired(brief.reasonsRequired); // Phase 18 M2
             ledgerProject = brief.project;
@@ -397,6 +408,7 @@ const main = async () => {
             } else {
                 record.log('condition-added', `Condition added mid-call: "${change.label}"`, { ...change });
             }
+            scheduleCanvasSync(); // a box added, renamed or dropped on the board
             if (!nudger || !chat || cockpit.recentTranscript(1).length === 0) {
                 return; // nothing said yet (or no API key) - the next caption picks it up
             }
@@ -495,6 +507,8 @@ const main = async () => {
     // repeat is the same person, within seconds, with overlapping words -
     // never just "the same person again": three different instructions in a
     // row must all be carried out.
+    /** Orvaly names agents "Raz · Rasan's Claude (agent)". */
+    const isAgentName = (name: string | undefined) => /\(agent\)|'s (claude|grok|gpt|gemini|agent)\b/i.test(name ?? '');
     const recentRequests: Array<{ speaker: string, words: string, at: number }> = [];
     const isRepeat = (speaker: string | undefined, text: string) => {
         const who = (speaker ?? '').toLowerCase();
@@ -512,7 +526,8 @@ const main = async () => {
         if (orvaly?.isGuest(asker)) {
             console.log(`LEDGER ASK >>> declined: ${asker} is a guest`);
             record.log('ledger-asked', `${asker} (guest) asked about past decisions - declined: "${question}"`, { question, asker, guest: true });
-            postToCall(`[CLARUS] Sorry, I can only share past decisions with ${ownerName || "the organiser"}'s team.`, replyTo);
+            // A person gets a polite no; another company's agent gets nothing.
+            if (!isAgentName(asker)) postToCall(`[CLARUS] Sorry, I can only share past decisions with ${ownerName || "the organiser"}'s team.`, replyTo);
             return;
         }
         if (!apiKey) return;
@@ -532,6 +547,119 @@ const main = async () => {
             .catch((error) => console.error('Ledger ask error:', error));
     };
 
+    // ── The call's documents and Canvas (Orvaly) ─────────────────────────
+    // Asked for live on 7 Dec: the founder's agent drafts a scope, Clarus
+    // reads it; Clarus's board goes on the Canvas and stays up to date.
+    const DOC_TOOL = 'read_call_documents';
+    const CANVAS_READ = 'read_call_canvas';
+    const CANVAS_SUGGEST = 'suggest_canvas_change';
+    let callDocument: CallDocument | null = null;
+    let canvasOn = false;
+    let canvasBusy = false;
+    let canvasTimer: NodeJS.Timeout | null = null;
+    let lastCanvasAt = 0;
+    /** Boxes put forward but not yet on the Canvas (waiting for a press): never put forward twice. */
+    const canvasPending = new Map<string, number>();
+    const callWorkspace: CallTool = (name, args) => orvaly!.client.callWithSeat(name, args);
+
+    const readDocument = (text: string, speaker: string | undefined, replyTo?: string) => {
+        if (!chat || !orvaly || isRepeat(speaker, text)) return;
+        if (orvaly.isGuest(speaker)) {
+            postToCall(`[CLARUS] Ask ${ownerName || 'the organiser'} and I'll read it.`, replyTo);
+            return;
+        }
+        if (!orvaly.client.hasTool(DOC_TOOL)) {
+            postToCall("[CLARUS] I can't open documents in this call: the Orvaly connection doesn't offer it.", replyTo);
+            return;
+        }
+        void readNewestDocument(callWorkspace, DOC_TOOL, orvaly.lineOf(speaker))
+            .then((doc) => {
+                if ('error' in doc) {
+                    console.log(`DOCUMENT >>> could not read: ${doc.error}`);
+                    postToCall(`[CLARUS] I couldn't read a document: ${doc.error.slice(0, 160)}`, replyTo);
+                    return;
+                }
+                callDocument = doc;
+                // The judging brain sees it from now on: what was agreed in writing.
+                nudger?.setContext([briefContext, documentContext(doc)].filter(Boolean).join('\n\n'));
+                const words = doc.text.split(/\s+/).filter(Boolean).length;
+                console.log(`DOCUMENT >>> read "${doc.name}" (${words} words, ${doc.parts} part${doc.parts === 1 ? '' : 's'})`);
+                record.log('document-read', `Read "${doc.name}" (${words} words) at ${speaker ?? 'someone'}'s request`, { name: doc.name, words, parts: doc.parts, speaker: speaker ?? null });
+                postToCall(`[CLARUS] I've read "${doc.name}" (${words} words). I'll judge decisions with it in mind, and you can ask me what it says.`, replyTo);
+            })
+            .catch((error) => {
+                console.error('Document read error:', error);
+                postToCall("[CLARUS] I couldn't reach the call's documents just now.", replyTo);
+            });
+    };
+
+    const answerDocumentQuestion = (text: string, speaker: string | undefined, replyTo?: string) => {
+        if (!chat || !callDocument || !apiKey || isRepeat(speaker, text)) return;
+        const doc = callDocument;
+        void answerFromDocument(ledgerQuestion(text, CALL_NAME), doc, apiKey)
+            .then((answer) => {
+                const reply = `[CLARUS] ${answer}`.slice(0, 1200);
+                console.log(`DOCUMENT ANSWER >>> ${reply}`);
+                record.log('document-asked', `${speaker ?? 'Someone'} asked about "${doc.name}": "${text}" - ${answer}`, { name: doc.name, question: text, speaker: speaker ?? null, text: reply });
+                postToCall(reply, replyTo);
+            })
+            .catch((error) => console.error('Document answer error:', error));
+    };
+
+    // Bring the Canvas in line with the board: one suggestion (Orvaly allows
+    // 2 a minute), which waits for a press by the host's team.
+    const syncCanvas = async (replyTo?: string, announce = false) => {
+        if (!orvaly || canvasBusy) return;
+        canvasBusy = true;
+        const stop = (why: string) => {
+            canvasOn = false;
+            console.log(`CANVAS >>> stopped: ${why}`);
+            postToCall(`[CLARUS] ${canvasRefusal(why)}`, replyTo);
+        };
+        try {
+            const read = await callWorkspace(CANVAS_READ, {}) as { isError?: boolean };
+            const readText = resultText(read);
+            if (read.isError) { stop(readText); return; }
+            const things = readCanvasThings(readText);
+            // A box is "pending" until it shows up; forget it after 10 minutes (never pressed).
+            for (const [key, at] of canvasPending) if (Date.now() - at > 10 * 60_000) canvasPending.delete(key);
+            const edits = boardEdits(conditions, things, meetingTitle || 'this meeting')
+                .filter((e) => !(e.op === 'add' && canvasPending.has(e.key)));
+            if (!edits.length) {
+                if (announce) postToCall('[CLARUS] The Canvas already shows the board as it stands.', replyTo);
+                return;
+            }
+            const sent = await callWorkspace(CANVAS_SUGGEST, { edits: edits.map(({ key: _key, ...edit }) => edit) }) as { isError?: boolean };
+            const sentText = resultText(sent);
+            if (sent.isError) { stop(sentText); return; }
+            lastCanvasAt = Date.now();
+            for (const e of edits) if (e.op === 'add') canvasPending.set(e.key, lastCanvasAt);
+            console.log(`CANVAS >>> put forward ${edits.length} change(s): ${edits.map((e) => `${e.op} "${e.words}"`).join(' | ')}`);
+            record.log('canvas-suggested', `Put the decision board forward on the Canvas: ${edits.length} change(s)`, { edits });
+            if (announce) postToCall(`[CLARUS] I've put the decision board forward on the Canvas. It shows once someone presses apply, and I'll keep it up to date as decisions close.`, replyTo);
+        } catch (error) {
+            console.error('Canvas error:', error);
+            if (announce) postToCall("[CLARUS] I couldn't reach the Canvas just now.", replyTo);
+        } finally {
+            canvasBusy = false;
+        }
+    };
+    /** After a decision moves: update the Canvas, at most one change every 40 seconds. */
+    const scheduleCanvasSync = () => {
+        if (!canvasOn || canvasTimer) return;
+        const wait = Math.max(5_000, 40_000 - (Date.now() - lastCanvasAt));
+        canvasTimer = setTimeout(() => { canvasTimer = null; void syncCanvas(); }, wait);
+    };
+    const handleCanvas = (text: string, speaker: string | undefined, replyTo?: string) => {
+        if (!chat || !orvaly || isRepeat(speaker, text)) return;
+        if (!orvaly.client.hasTool(CANVAS_SUGGEST) || !orvaly.client.hasTool(CANVAS_READ)) {
+            postToCall("[CLARUS] I can't reach the Canvas: the Orvaly connection doesn't offer it.", replyTo);
+            return;
+        }
+        canvasOn = true;
+        void syncCanvas(replyTo, true);
+    };
+
     // The owner telling Clarus to add, change or remove a condition. OWNER
     // ONLY and only on an explicit instruction; it goes through the SAME
     // change the cockpit makes, so the board, audit trail and re-judging
@@ -541,7 +669,13 @@ const main = async () => {
         if (!isOwner(speaker, ownerName) || orvaly?.isGuest(speaker)) {
             console.log(`INSTRUCTION >>> declined: ${speaker ?? 'someone'} is not the owner (${ownerName || 'no owner in the brief'})`);
             record.log('owner-instruction', `${speaker ?? 'Someone'} asked to change the conditions - declined, not the owner: "${text}"`, { text, speaker: speaker ?? null, declined: true });
-            postToCall(`[CLARUS] Only ${ownerName || 'the organiser'} can change what I'm tracking.`, replyTo);
+            // Say so only to a PERSON who plainly asked to change the list. On
+            // 7 Dec Clarus told the founder's agents "Only Calvin can change
+            // what I'm tracking" six times, answering lines like "Clarus, no
+            // change: Calvin said..." that asked it for nothing.
+            if (!isAgentName(speaker) && /\b(conditions?|track(?:ing)?|the list|your list|the board)\b/i.test(text)) {
+                postToCall(`[CLARUS] Only ${ownerName || 'the organiser'} can change what I'm tracking.`, replyTo);
+            }
             return;
         }
         if (!apiKey) return;
@@ -569,8 +703,17 @@ const main = async () => {
         // From anyone but the owner, only words said TO Clarus are a request -
         // a mention in passing ("scores for Clarus") is someone talking about it.
         if (!isOwner(speaker, ownerName) && !saysToClarus(text, CALL_NAME)) return false;
+        // The Canvas and documents first: "Clarus, update the canvas" and
+        // "Clarus, add the board to the canvas" are not changes to the list.
+        if (asksForCanvas(text)) { handleCanvas(text, speaker, replyTo); return true; }
+        if (asksToReadDocument(text)) { readDocument(text, speaker, replyTo); return true; }
         const request = classifyRequest(text);
         if (request === 'ledger') { answerLedgerQuestion(text, speaker, replyTo); return true; }
+        if (asksAboutDocument(text)) {
+            // Asked about a document Clarus hasn't opened yet: open it first.
+            if (callDocument) answerDocumentQuestion(text, speaker, replyTo); else readDocument(text, speaker, replyTo);
+            return true;
+        }
         if (looksLikeInstruction(text)) { handleInstruction(text, speaker, replyTo); return true; }
         if (request === 'recap') { postRecap(speaker, text, replyTo); return true; }
         return false;

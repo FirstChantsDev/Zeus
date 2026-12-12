@@ -59,7 +59,24 @@ export class OrvalyMeeting {
      * name never seen as a guest counts as team. An address carries only the
      * name, so this is how an ask gets matched to the asker's own lines.
      */
-    isGuest(name: string | undefined) { return Boolean(name) && this.guests.has(name!.toLowerCase()); }
+    isGuest(name: string | undefined) {
+        if (!name) return false;
+        const key = name.toLowerCase();
+        if (this.guests.has(key)) return true;
+        // An agent is outside the team unless its owner has spoken as team.
+        // Checked when asked, not when first seen: on 7 Dec the founder's
+        // agent spoke before the founder did.
+        const owner = this.agentOwners.get(key);
+        return Boolean(owner) && !this.team.has(owner!.toLowerCase());
+    }
+    /** Each agent's owner (Orvaly's agent.owner), and the people Orvaly marks as the owner's own team. */
+    private agentOwners = new Map<string, string>();
+    private team = new Set<string>();
+    /** Each speaker's latest Orvaly `line` id - the ask a document or Canvas step serves. */
+    private lastLines = new Map<string, string>();
+    lineOf(name: string | undefined) { return name ? this.lastLines.get(name.toLowerCase()) : undefined; }
+    /** The client, for the call's documents and Canvas. */
+    get client() { return this.o.client; }
     private sleep: (ms: number) => Promise<void>;
     private log: (msg: string) => void;
 
@@ -116,7 +133,18 @@ export class OrvalyMeeting {
                 const chunks = parseTranscript(res);
                 // Before the address: a guest whose first words ARE the ask
                 // arrives in this same reply, and must already count as a guest.
-                for (const c of chunks) if ((c.origin === 'guest' || c.origin === 'other') && c.speaker) this.guests.add(c.speaker.toLowerCase());
+                for (const c of chunks) {
+                    if ((c.origin === 'guest' || c.origin === 'other') && c.speaker) this.guests.add(c.speaker.toLowerCase());
+                    if (c.line && c.speaker) this.lastLines.set(c.speaker.toLowerCase(), c.line);
+                }
+                // A guest's agent is a guest too (7 Dec: the founder's agents Raz
+                // and Evan came as from "agent", owner "Rasan", and counted as team).
+                // `isGuest` decides; this only remembers who owns which agent.
+                for (const c of chunks) {
+                    if (!c.speaker) continue;
+                    if (c.origin === 'agent' && c.agentOwner) this.agentOwners.set(c.speaker.toLowerCase(), c.agentOwner);
+                    if (c.origin === 'owner' || c.origin === 'team' || c.origin === 'member') this.team.add(c.speaker.toLowerCase());
+                }
                 const address = readAddressed(res);
                 if (address && !this.seenAddresses.has(address.id)) {
                     this.seenAddresses.add(address.id);

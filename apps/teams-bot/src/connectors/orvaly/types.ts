@@ -6,6 +6,10 @@ export interface TranscriptChunk {
     ts?: string;     // ISO time if available
     /** Orvaly's `from`: "team", or "guest" for someone outside the business */
     origin?: string;
+    /** Orvaly's `line` id - what a document or Canvas step names as the ask it `serves` */
+    line?: string;
+    /** For an agent's line: the person whose agent it is (Orvaly's agent.owner) */
+    agentOwner?: string;
 }
 
 export interface ToolNames {
