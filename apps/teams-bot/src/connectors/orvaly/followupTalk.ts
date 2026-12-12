@@ -76,7 +76,7 @@ export const offerText = (actions: MeetingAction[], ownerName: string, sender: s
         const what = a.type === 'email'
             ? `Email to ${who(a)}: "${a.title}"`
             : a.type === 'calendar'
-                ? `${a.when ? `Teams meeting ${followUpWhen(a.when)}` : 'Meeting (no time agreed)'}, ${a.suggestedDurationMinutes || 30} min: "${a.title}" - invite ${who(a)}`
+                ? `${a.when ? `Meeting invite for ${followUpWhen(a.when)}` : 'Meeting (no time agreed)'}, ${a.suggestedDurationMinutes || 30} min: "${a.title}" - invite ${who(a)}`
                 : `Share the decision record: "${a.title}"`;
         return `${i + 1}. ${what}${why ? ` (${why})` : ''}`;
     });

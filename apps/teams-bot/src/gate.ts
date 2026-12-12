@@ -823,7 +823,7 @@ const main = async () => {
         }
         const list = sendable.map((a) => a.type === 'email'
             ? `the email "${a.title}" to ${a.recipientsFinal!.map((r) => r.email).join(', ')}`
-            : `the Teams meeting "${a.title}" for ${followUpWhen(a.when!)}`).join('; ');
+            : `the meeting invite "${a.title}" for ${followUpWhen(a.when!)}`).join('; ');
         console.log(`FOLLOW-UPS >>> sending in ${SEND_HOLD_MS / 1000}s: ${sendable.map((a) => a.title).join(' | ')}`);
         postToCall(`[CLARUS] Sending in ${Math.round(SEND_HOLD_MS / 1000)} seconds: ${list}. Say "Clarus, stop" to cancel.${left.length ? ` Not from the call: ${left.map((a) => `"${a.title}" (${notSendableWhy(a)})`).join('; ')}.` : ''}`);
         followUpTimer = setTimeout(() => {
@@ -837,7 +837,7 @@ const main = async () => {
                     results.push((a.status as MeetingAction['status']) === 'sent'
                         ? (a.type === 'email'
                             ? `Sent "${a.title}" to ${a.recipientsFinal!.map((r) => r.email).join(', ')}.`
-                            : `Booked "${a.title}" for ${followUpWhen(a.when!)} - invites sent to ${a.recipientsFinal!.map((r) => r.email).join(', ')}.${a.booked?.joinUrl ? ` Teams link: ${a.booked.joinUrl}` : ''}`)
+                            : `Booked "${a.title}" for ${followUpWhen(a.when!)} in ${a.sentAs}'s calendar - invite sent to ${a.recipientsFinal!.filter((r) => r.email.toLowerCase() !== (a.sentAs ?? '').toLowerCase()).map((r) => r.email).join(', ') || 'no one else'}.${a.booked?.joinUrl ? ` Join link: ${a.booked.joinUrl}` : ' (No Teams link: this Outlook account does not offer one.)'}`)
                         : `Couldn't send "${a.title}": ${a.failureReason}. It's in the cockpit to try again.`);
                 }
                 if (results.length) postToCall(`[CLARUS] ${results.join(' ')}`.slice(0, 1900));

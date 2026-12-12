@@ -1953,10 +1953,10 @@ function renderSend(a){
     <div class="action-chan" style="margin-top:9px"><label for="to-${esc(a.id)}">To</label><input id="to-${esc(a.id)}" style="flex:1;width:auto" value="${esc(start.join(', '))}" placeholder="name@company.com, ..." autocomplete="off"></div>
     ${noEmail.length ? `<div class="clash-note" style="margin-top:6px">No email address for ${esc(noEmail.join(', '))} - type it in to include them.</div>` : ''}
     <div class="handoff">
-      <button class="abtn" onclick="sendAction('${esc(a.id)}')">${a.status === 'send-failed' ? 'Try again' : isCal ? 'Book in Outlook + Teams' : 'Send from Outlook'}</button>
+      <button class="abtn" onclick="sendAction('${esc(a.id)}')">${a.status === 'send-failed' ? 'Try again' : isCal ? 'Book in Outlook' : 'Send from Outlook'}</button>
       <button class="abtn ghost" onclick="copyAction('${esc(a.id)}', this)">Copy</button>
     </div>
-    <div class="clash-note" style="margin-top:6px">From ${esc(sendInfo.sender)}${isCal ? ' · Microsoft sends the invites · also posted in the Orvaly thread if this was an Orvaly call' : ''}. You'll have 30 seconds to cancel.</div>
+    <div class="clash-note" style="margin-top:6px">From ${esc(sendInfo.sender)}${isCal ? ' · Microsoft sends the invites, with a Teams link on work accounts · also posted in the Orvaly thread if this was an Orvaly call' : ''}. You'll have 30 seconds to cancel.</div>
     ${formErr}`;
 }
 
