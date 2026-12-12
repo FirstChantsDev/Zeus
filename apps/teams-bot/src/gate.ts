@@ -645,7 +645,13 @@ const main = async () => {
             for (const e of edits) if (e.op === 'add') canvasPending.set(e.key, lastCanvasAt);
             console.log(`CANVAS >>> put forward ${edits.length} change(s): ${edits.map((e) => `${e.op} "${e.words}"`).join(' | ')}`);
             record.log('canvas-suggested', `Put the decision board forward on the Canvas: ${edits.length} change(s)`, { edits });
-            if (announce) postToCall(`[CLARUS] I've put the decision board forward on the Canvas. It shows once someone presses apply, and I'll keep it up to date as decisions close.`, replyTo);
+            // The full explanation once; after that, "update the canvas" gets a short answer.
+            if (announce) {
+                const firstTime = !things.length || edits.some((e) => e.op === 'add' && /decision board/i.test(e.words));
+                postToCall(firstTime
+                    ? "[CLARUS] I've put the decision board forward on the Canvas. It shows once someone presses apply, and I'll keep it up to date as decisions close."
+                    : `[CLARUS] Updated: ${edits.length} change${edits.length === 1 ? '' : 's'} put forward on the Canvas - press apply to show ${edits.length === 1 ? 'it' : 'them'}.`, replyTo);
+            }
         } catch (error) {
             console.error('Canvas error:', error);
             if (announce) postToCall("[CLARUS] I couldn't reach the Canvas just now.", replyTo);

@@ -163,6 +163,8 @@ export const FIXES_SCRIPT: Array<[string, string, ('guest' | 'agent')?]> = [
     ['Calvin', 'Clarus, what do we still need to decide?'],
     ['Calvin', 'Klaus from finance sent the agenda yesterday.'],
     ['Calvin', "Let's meet again next Thursday."],
+    ['Calvin', 'Claris, what decisions have been made on this call so far.'],
+    ['Calvin', 'Clarus, which items are still outstanding?'],
 ];
 
 const SCOPE_DOC = [
