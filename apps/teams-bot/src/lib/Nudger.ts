@@ -983,6 +983,9 @@ export class Nudger {
                         '  suggested attendees from the people involved, and suggestedDurationMinutes (15 or 30).',
                         '  Also give preloadCondition: the outcome the follow-up must produce, phrased as a testable',
                         '  condition (usually the open condition, word for word) - a future agent is briefed with it.',
+                        '  If the room agreed a day and/or time for it, give startsAt: ISO 8601 in UTC, worked out from',
+                        '  the current time given below (a day with no time = 10:00 in the owner\'s time zone, assume UK).',
+                        '  Omit startsAt when no time was agreed - never guess one.',
                         '- "share": the decision record should go to the participants so everyone leaves with one',
                         '  version. At most ONE share action, and only when real decisions were made.',
                         '',
@@ -997,13 +1000,14 @@ export class Nudger {
                         'Reply with ONLY strict JSON, no other text:',
                         '{"actions": [{"type": "email|calendar|share", "title": "...", "body": "...", "source": "...",',
                         '  "recipients": [{"name": "...", "email": "... or null"}], "suggestedDurationMinutes": 15,',
-                        '  "preloadCondition": "..."}]}',
+                        '  "preloadCondition": "...", "startsAt": "2026-12-18T10:00:00Z"}]}',
                         'Omit suggestedDurationMinutes and preloadCondition for non-calendar actions.',
                     ].join('\n'),
                     messages: [{
                         role: 'user',
                         content: [
                             `Meeting: "${args.meetingName}"${args.ownerName ? ` (owner: ${args.ownerName})` : ''}`,
+                            `Current time: ${new Date().toISOString()} (${new Date().toLocaleString('en-GB', { weekday: 'long', timeZone: 'Europe/London' })} in the UK)`,
                             args.durationMinutes !== null ? `Duration: about ${args.durationMinutes} minutes.` : 'The agent never made it into the room.',
                             `Participants heard: ${args.participants.length ? args.participants.join(', ') : 'none'}`,
                             '',
@@ -1067,6 +1071,8 @@ export class Nudger {
                         preloadCondition: typeof a.preloadCondition === 'string' && a.preloadCondition.trim()
                             ? a.preloadCondition.trim()
                             : (typeof a.source === 'string' ? a.source.replace(/^Open condition:\s*/i, '').trim() : ''),
+                        // 12 Dec: the agreed time, when there was one (only a future one counts)
+                        ...(typeof a.startsAt === 'string' && Date.parse(a.startsAt) > Date.now() ? { when: new Date(Date.parse(a.startsAt)).toISOString() } : {}),
                     } : {}),
                     status: 'proposed',
                 });

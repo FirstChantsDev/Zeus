@@ -50,6 +50,12 @@ export type AuditEvent = {
         | 'action-edited'
         | 'action-toggled'
         | 'action-drafted'
+        // 12 Dec: approved follow-ups actually sent
+        | 'action-recipients-edited'
+        | 'action-sent'
+        | 'action-send-failed'
+        | 'action-send-cancelled'
+        | 'action-orvaly-posted'
         | 'clash-asked'
         // Orvaly, Dec 2026: the ledger in the call, and the owner's spoken edits
         | 'ledger-asked'
@@ -99,7 +105,21 @@ export type MeetingAction = {
     childMeetingId?: string;
     /** The owner's verdict. Approving hands them the sendable content;
      *  nothing is ever sent without that explicit tap. */
-    status: 'proposed' | 'approved' | 'dismissed';
+    status: 'proposed' | 'approved' | 'dismissed' | 'sending' | 'sent' | 'send-failed';
+    /** 12 Dec: sending approved follow-ups from the owner's Outlook (lib/FollowUps.ts) */
+    recipientsFinal?: Array<{ name: string, email: string }>;
+    /** calendar: the confirmed start time (ISO) */
+    when?: string;
+    /** the end of the 30-second hold, while status is 'sending' */
+    sendAt?: string;
+    sentAt?: string;
+    /** the mailbox it went from */
+    sentAs?: string;
+    failureReason?: string;
+    /** calendar: what Outlook booked */
+    booked?: { eventId: string, webLink: string | null, joinUrl: string | null, provider: string | null };
+    /** calendar: the post in the meeting's Orvaly thread */
+    orvaly?: { posted: boolean, meetingId?: string, why?: string };
     /** Phase 18 M4: set on an "Ask the decider" draft - the ledger clash it is about */
     clashId?: string;
     /** Phase 18 M6: slack-post actions - the channel to post to, and where it landed */
@@ -396,7 +416,7 @@ export const applyActionUpdate = (
         action.body = body;
     } else if (update.op === 'approve') {
         if (action.status === 'dismissed') return { ok: false, status: 409, error: 'this action was dismissed' };
-        if (action.status !== 'approved') {
+        if (action.status === 'proposed') { // approved, sending or sent: nothing to do (never re-sent)
             action.status = 'approved';
             stamp('action-approved', `Action approved: [${action.type}] ${action.title}`, {
                 actionId: action.id, type: action.type,
@@ -404,7 +424,7 @@ export const applyActionUpdate = (
             });
         }
     } else if (update.op === 'dismiss') {
-        if (action.status === 'approved') return { ok: false, status: 409, error: 'this action was already approved' };
+        if (action.status !== 'proposed' && action.status !== 'dismissed') return { ok: false, status: 409, error: 'this action was already approved' };
         if (action.status !== 'dismissed') {
             action.status = 'dismissed';
             stamp('action-dismissed', `Action dismissed: [${action.type}] ${action.title}`, { actionId: action.id });

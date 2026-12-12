@@ -33,6 +33,8 @@ import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 import { asksForCanvas, asksToReadDocument, asksAboutDocument, readNewestDocument, documentContext, answerFromDocument, readCanvasThings, boardEdits, canvasRefusal, type CallDocument, type CallTool } from './connectors/orvaly/workspace';
 import { resultText } from './connectors/orvaly/parse';
+import { asksForFollowUps, wrapsUp, readFollowUpReply, cancelsSend, notSendableWhy, offerText } from './connectors/orvaly/followupTalk';
+import { deliverAction, followUpWhen, SEND_HOLD_MS } from './lib/FollowUps';
 
 /**
  * Which meeting platform the agent joins. 'teams' (default) is the original
@@ -126,6 +128,9 @@ const main = async () => {
     // One exit path for everything: the cockpit's Kill bot button, the
     // meeting ending, hard overtime, or Ctrl+C. Persists the meeting's
     // record (with a one-call summary), closes Chrome, stops the process.
+    /** 12 Dec: follow-ups offered in the call and what became of them -
+     *  saved as the record's actions instead of drafting them again. */
+    let callFollowUps: MeetingAction[] | null = null;
     let shuttingDown = false;
     const shutdown = async (reason: string) => {
         if (shuttingDown) return; // e.g. kill button and auto-end racing
@@ -142,9 +147,22 @@ const main = async () => {
                     summary = await nudger.summarise(record.summaryInput());
                     // Phase 14: draft the follow-up actions the record implies
                     // (one more call). Display-only until the owner approves.
-                    console.log('Drafting follow-up actions (one API call)...');
-                    actions = await nudger.generateActions(record.summaryInput(), summary);
-                    console.log(`ACTIONS >>> ${actions.length} drafted${actions.length ? ': ' + actions.map((a) => `[${a.type}] ${a.title}`).join(' | ') : ' (nothing to follow up)'}`);
+                    if (callFollowUps) {
+                        // Offered in the call: keep exactly those (sent ones stay sent).
+                        // One still in its 30-second hold when the call ended was NOT sent.
+                        for (const a of callFollowUps) {
+                            if (a.status !== 'sending') continue;
+                            a.status = 'send-failed';
+                            a.failureReason = 'the call ended during the 30-second hold - nothing went out; send it from here';
+                            delete a.sendAt;
+                        }
+                        actions = callFollowUps;
+                        console.log(`ACTIONS >>> ${actions.length} from the call: ${actions.map((a) => `[${a.type}] ${a.title} (${a.status})`).join(' | ')}`);
+                    } else {
+                        console.log('Drafting follow-up actions (one API call)...');
+                        actions = await nudger.generateActions(record.summaryInput(), summary);
+                        console.log(`ACTIONS >>> ${actions.length} drafted${actions.length ? ': ' + actions.map((a) => `[${a.type}] ${a.title}`).join(' | ') : ' (nothing to follow up)'}`);
+                    }
                 }
                 const savedPath = record.save({ endReason: reason, ...snapshot, summary, actions });
                 // Phase 18 M3: file this meeting's decisions in the company
@@ -322,6 +340,19 @@ const main = async () => {
     // Phase 10: the owner's Outlook calendar (read-only). Unconfigured it
     // reports so, and the briefing screen shows no calendar UI.
     const calendar = new CalendarConnector();
+    // Practice runs only: pretend Outlook said yes, so the in-call follow-up
+    // flow can be rehearsed without sending anything real.
+    if (process.env.CLARUS_FAKE_OUTLOOK === '1') {
+        const me = 'practice@outlook.test';
+        Object.assign(calendar, {
+            sender: async () => me,
+            sendMail: async (m: { to: string[], subject: string }) => { console.log(`FAKE OUTLOOK >>> email "${m.subject}" to ${m.to.join(', ')}`); return { from: me }; },
+            createEvent: async (e: { subject: string, startIso: string, attendees: Array<{ email: string }> }) => {
+                console.log(`FAKE OUTLOOK >>> meeting "${e.subject}" at ${e.startIso} for ${e.attendees.map((a) => a.email).join(', ')}`);
+                return { from: me, eventId: 'fake', webLink: null, joinUrl: 'https://teams.example/fake-join', provider: 'teamsForBusiness' };
+            },
+        });
+    }
 
     // Everything the agent says - self-driven nudges and owner steers alike -
     // goes through one queue, one message at a time, in order.
@@ -714,12 +745,135 @@ const main = async () => {
             .finally(() => { answersInFlight--; });
     };
 
+    // ── Follow-ups in the call (12 Dec, Calvin) ────────────────────────
+    // Before the meeting ends Clarus ASKS whether to send the follow-ups
+    // (emails, meeting invites) and sends only when the owner says yes - from
+    // the owner's own Outlook, with 30 seconds to say "stop". Offered when
+    // the owner asks ("Clarus, any follow-ups?"), wraps up ("let's wrap up"),
+    // or in the last 3 minutes. Anything that can't go from the call (no
+    // email address, no agreed time) waits in the cockpit.
+    let followUpOffer: { at: number, actions: MeetingAction[] } | null = null;
+    let followUpTimer: ReturnType<typeof setTimeout> | null = null;
+    let followUpOffering = false;
+    let followUpAnsweredAt = 0;
+    let followUpsAutoOffered = false;
+
+    const offerFollowUps = async (replyTo?: string, asked = true) => {
+        if (!chat || !nudger || followUpOffering || followUpTimer) return;
+        followUpOffering = true;
+        followUpsAutoOffered = true; // one offer is enough unless the owner asks again
+        try {
+            console.log('FOLLOW-UPS >>> drafting them to offer in the call (two API calls)...');
+            const summary = await nudger.summarise(record.summaryInput());
+            const drafted = await nudger.generateActions(record.summaryInput(), summary);
+            const done = (callFollowUps ?? []).filter((a) => a.status === 'sent');
+            const fresh = drafted.filter((d) => !done.some((k) => k.title.toLowerCase() === d.title.toLowerCase()));
+            callFollowUps = [...done, ...fresh].map((a, i) => Object.assign(a, { id: `a${i + 1}` }));
+            // Unasked (wrap-up, last minutes): speak only when something can actually go.
+            if (!asked && !fresh.some((a) => !notSendableWhy(a))) {
+                console.log(`FOLLOW-UPS >>> nothing new to send from the call${fresh.length ? ` (${fresh.length} left for the cockpit)` : ''} - staying quiet`);
+                return;
+            }
+            if (!fresh.length) {
+                postToCall("[CLARUS] I don't see any follow-ups to send from this call.", replyTo);
+                return;
+            }
+            const sender = calendar.sender ? await calendar.sender().catch(() => null) : null;
+            postToCall(offerText(fresh, ownerName, sender), replyTo);
+            console.log(`FOLLOW-UPS >>> offered ${fresh.length}: ${fresh.map((a) => `[${a.type}] ${a.title}`).join(' | ')}${sender ? '' : ' (sending not allowed yet)'}`);
+            record.log('action-drafted', `Offered ${fresh.length} follow-up(s) in the call: ${fresh.map((a) => a.title).join('; ')}`, { titles: fresh.map((a) => a.title), canSend: Boolean(sender) });
+            if (sender) followUpOffer = { at: Date.now(), actions: fresh };
+        } catch (error) {
+            console.error('Follow-up offer error:', error);
+        } finally {
+            followUpOffering = false;
+        }
+    };
+
+    /** The owner's answer to the offer. true = this line was the answer. */
+    const answerFollowUps = (text: string, speaker: string | undefined): boolean => {
+        if (!followUpOffer || !isOwner(speaker, ownerName)) return false;
+        if (Date.now() - followUpOffer.at > 10 * 60_000) { followUpOffer = null; return false; }
+        const reply = readFollowUpReply(text, followUpOffer.actions);
+        if (!reply) return false;
+        // A bare "yes" (spoken or typed) counts as the answer only straight
+        // after the offer - later it is more likely an answer to someone else.
+        if (reply.pick === 'all' && !/\b(clarus|send|book|go ahead|them|all|follow)/i.test(text) && Date.now() - followUpOffer.at > 2 * 60_000) return false;
+        const offered = followUpOffer.actions;
+        followUpOffer = null;
+        if (reply.pick === 'none') {
+            console.log(`FOLLOW-UPS >>> ${speaker} said not to send`);
+            record.log('action-send-cancelled', `${speaker} said not to send the follow-ups: "${text}"`, { text });
+            postToCall("[CLARUS] OK, nothing sent. The drafts will be in the cockpit after the call.");
+            return true;
+        }
+        const chosen = reply.pick === 'all' ? offered : reply.pick.map((n) => offered[n - 1]).filter(Boolean);
+        const sendable = chosen.filter((a) => !notSendableWhy(a));
+        const left = chosen.filter((a) => notSendableWhy(a));
+        if (!sendable.length) {
+            postToCall(`[CLARUS] None of those can go from the call: ${left.map((a) => `"${a.title}" - ${notSendableWhy(a)}`).join('; ')}.`);
+            return true;
+        }
+        const sendAt = new Date(Date.now() + SEND_HOLD_MS).toISOString();
+        for (const a of sendable) {
+            a.status = 'sending';
+            a.sendAt = sendAt;
+            a.recipientsFinal = (a.recipients ?? []).filter((r): r is { name: string, email: string } => Boolean(r.email));
+            record.log('action-approved', `Approved in the call by ${speaker}: [${a.type}] ${a.title}`, { actionId: a.id, type: a.type, said: text });
+        }
+        const list = sendable.map((a) => a.type === 'email'
+            ? `the email "${a.title}" to ${a.recipientsFinal!.map((r) => r.email).join(', ')}`
+            : `the Teams meeting "${a.title}" for ${followUpWhen(a.when!)}`).join('; ');
+        console.log(`FOLLOW-UPS >>> sending in ${SEND_HOLD_MS / 1000}s: ${sendable.map((a) => a.title).join(' | ')}`);
+        postToCall(`[CLARUS] Sending in ${Math.round(SEND_HOLD_MS / 1000)} seconds: ${list}. Say "Clarus, stop" to cancel.${left.length ? ` Not from the call: ${left.map((a) => `"${a.title}" (${notSendableWhy(a)})`).join('; ')}.` : ''}`);
+        followUpTimer = setTimeout(() => {
+            followUpTimer = null;
+            void (async () => {
+                const results: string[] = [];
+                for (const a of sendable) {
+                    if (a.status !== 'sending') continue; // cancelled
+                    const events = await deliverAction(a, { meetingName: meetingTitle || record.summaryInput().meetingName, ownerName }, { calendar, orvaly: null });
+                    for (const e of events) record.log(e.type, e.detail, e.data);
+                    results.push((a.status as MeetingAction['status']) === 'sent'
+                        ? (a.type === 'email'
+                            ? `Sent "${a.title}" to ${a.recipientsFinal!.map((r) => r.email).join(', ')}.`
+                            : `Booked "${a.title}" for ${followUpWhen(a.when!)} - invites sent to ${a.recipientsFinal!.map((r) => r.email).join(', ')}.${a.booked?.joinUrl ? ` Teams link: ${a.booked.joinUrl}` : ''}`)
+                        : `Couldn't send "${a.title}": ${a.failureReason}. It's in the cockpit to try again.`);
+                }
+                if (results.length) postToCall(`[CLARUS] ${results.join(' ')}`.slice(0, 1900));
+            })();
+        }, SEND_HOLD_MS);
+        return true;
+    };
+
+    /** "Clarus, stop" inside the 30 seconds: nothing goes out. */
+    const cancelFollowUps = (text: string, speaker: string | undefined): boolean => {
+        if (!followUpTimer || !isOwner(speaker, ownerName) || !cancelsSend(text)) return false;
+        clearTimeout(followUpTimer);
+        followUpTimer = null;
+        for (const a of callFollowUps ?? []) {
+            if (a.status !== 'sending') continue;
+            a.status = 'approved';
+            delete a.sendAt;
+            record.log('action-send-cancelled', `Send cancelled in the call by ${speaker}: ${a.title}`, { actionId: a.id, said: text });
+        }
+        console.log(`FOLLOW-UPS >>> ${speaker} stopped the send`);
+        postToCall('[CLARUS] Stopped - nothing was sent. The drafts are in the cockpit to send later.');
+        return true;
+    };
+
     // Route one sentence said TO Clarus. The ledger question is checked first
     // so "what did we change on the vendor?" is never read as an instruction.
     const handleRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
         // From anyone but the owner, only words said TO Clarus are a request -
         // a mention in passing ("scores for Clarus") is someone talking about it.
         if (!isOwner(speaker, ownerName) && !saysToClarus(text, CALL_NAME)) return false;
+        // The follow-up answer was already acted on line by line (handleLine).
+        if (Date.now() - followUpAnsweredAt < 20_000 && (cancelsSend(text) || readFollowUpReply(text, [{ type: 'email' }]))) return true;
+        if (asksForFollowUps(text) && !asksToReadDocument(text)) {
+            if (isOwner(speaker, ownerName) && !orvaly?.isGuest(speaker)) void offerFollowUps(replyTo);
+            return true;
+        }
         // The Canvas and documents first: "Clarus, update the canvas" and
         // "Clarus, add the board to the canvas" are not changes to the list.
         if (asksForCanvas(text)) { handleCanvas(text, speaker, replyTo); return true; }
@@ -831,6 +985,17 @@ const main = async () => {
     const handleLine = (line: { speaker: string, text: string, ts: string }) => {
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
+        // 12 Dec: the owner answering "shall I send these?" (or stopping the send).
+        if (cancelFollowUps(line.text, line.speaker) || answerFollowUps(line.text, line.speaker)) {
+            followUpAnsweredAt = Date.now();
+            return;
+        }
+        if (!followUpsAutoOffered && wasBriefed && isOwner(line.speaker, ownerName) && wrapsUp(line.text)) {
+            void offerFollowUps(undefined, false);
+        } else if (!followUpsAutoOffered && wasBriefed) {
+            const left = cockpit.timeState().remainingMinutes;
+            if (left !== null && left <= 3) void offerFollowUps(undefined, false);
+        }
         if (PLATFORM === 'orvaly') {
             const isSame = (p: { speaker: string } | null) => Boolean(p) && p!.speaker.toLowerCase() === line.speaker.toLowerCase();
             if (isSame(pendingSpoken)) {

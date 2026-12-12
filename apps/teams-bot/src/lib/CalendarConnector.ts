@@ -17,8 +17,13 @@ import {
  *     all of them and merged, each tagged with its account. Anyone who
  *     can open the cockpit sees the merged view - per-person access
  *     control is a parked later phase.
- *   - READ-ONLY. Delegated `Calendars.Read` and nothing else - we never
- *     write to the calendar, never read email.
+ *   - READ-ONLY BY DEFAULT. "Connect calendar" asks for `Calendars.Read`
+ *     only. 12 Dec 2026 (Calvin's decision, reversing Aug): a SEPARATE,
+ *     opt-in sign-in - "Allow Clarus to send" - adds `Mail.Send` and
+ *     `Calendars.ReadWrite`, so an APPROVED follow-up email goes from the
+ *     owner's own Outlook and an approved follow-up meeting is booked in
+ *     their calendar with a Teams link. Nothing is sent without the owner
+ *     pressing Send on that one action. Mail is never read.
  *   - Sign-in and token handling go through Microsoft's own auth library
  *     (@azure/msal-node) - no hand-rolled OAuth.
  *
@@ -65,9 +70,23 @@ export interface CalendarLike {
     setSelected(choice: string): Promise<string>;
     /** Signs one account out - its meetings drop from the pick-list. */
     removeAccount(username: string): Promise<void>;
+    /** 12 Dec: sending follow-ups (optional - fakes and old setups lack it) */
+    sendAuthUrl?(): Promise<string>;
+    sender?(): Promise<string | null>;
+    sendMail?(mail: OutgoingMail): Promise<{ from: string }>;
+    createEvent?(event: OutgoingEvent): Promise<BookedEvent>;
 }
 
+/** An approved follow-up email, sent from the owner's own mailbox */
+export type OutgoingMail = { to: string[], subject: string, body: string };
+/** An approved follow-up meeting, booked in the owner's calendar */
+export type OutgoingEvent = { subject: string, body: string, startIso: string, durationMinutes: number, attendees: Array<{ name: string, email: string }> };
+export type BookedEvent = { from: string, eventId: string, webLink: string | null, joinUrl: string | null, provider: string | null };
+
 const GRAPH_SCOPES = ['Calendars.Read'];
+/** Only asked for by the opt-in "Allow Clarus to send" sign-in. */
+const SEND_SCOPES = ['Calendars.ReadWrite', 'Mail.Send'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
 
 const tokenFile = (): string =>
     process.env.ZEUS_CAL_TOKEN_FILE || path.join(process.cwd(), 'calendar-token.json');
@@ -178,11 +197,18 @@ export class CalendarConnector implements CalendarLike {
         return this.msal.getAuthCodeUrl({ scopes: GRAPH_SCOPES, redirectUri: this.redirectUri, prompt: 'select_account' });
     }
 
+    /** "Allow Clarus to send": the same sign-in, asking for Mail.Send + Calendars.ReadWrite. */
+    public async sendAuthUrl(): Promise<string> {
+        if (!this.msal) throw new Error('Calendar is not configured (MS_CLIENT_ID / MS_CLIENT_SECRET missing).');
+        return this.msal.getAuthCodeUrl({ scopes: SEND_SCOPES, redirectUri: this.redirectUri, prompt: 'select_account', state: 'send' });
+    }
+
     /** Finishes the sign-in; MSAL stores the token (incl. refresh) in the file cache */
-    public async handleCallback(code: string): Promise<string> {
+    public async handleCallback(code: string, state?: string | null): Promise<string> {
         if (!this.msal) throw new Error('Calendar is not configured.');
-        const result = await this.msal.acquireTokenByCode({ code, scopes: GRAPH_SCOPES, redirectUri: this.redirectUri });
-        console.log(`CALENDAR CONNECTED >>> ${result.account?.username ?? '(unknown account)'}`);
+        const scopes = state === 'send' ? SEND_SCOPES : GRAPH_SCOPES;
+        const result = await this.msal.acquireTokenByCode({ code, scopes, redirectUri: this.redirectUri });
+        console.log(`${state === 'send' ? 'SENDING ALLOWED' : 'CALENDAR CONNECTED'} >>> ${result.account?.username ?? '(unknown account)'}`);
         return result.account?.username ?? '';
     }
 
@@ -306,6 +332,98 @@ export class CalendarConnector implements CalendarLike {
         // Every mailbox said 404 = the event is genuinely gone (cancelled).
         if (anyAnswered) return null;
         throw lastError ?? new Error('Calendar is not connected.');
+    }
+
+    // ── Sending approved follow-ups (12 Dec) ────────────────────────────
+
+    /** The account that may send, with a fresh token: the homepage's chosen
+     *  calendar if it allowed sending, else the first account that did.
+     *  null = nobody has pressed "Allow Clarus to send" yet. */
+    private async sendingAccount(): Promise<{ username: string, token: string } | null> {
+        if (!this.msal) return null;
+        const accounts = await this.msal.getTokenCache().getAllAccounts();
+        const selected = readSelected();
+        const ordered = [...accounts.filter((a) => a.username === selected), ...accounts.filter((a) => a.username !== selected)];
+        for (const account of ordered) {
+            try {
+                const result = await this.msal.acquireTokenSilent({ account, scopes: SEND_SCOPES });
+                if (result?.accessToken) return { username: account.username, token: result.accessToken };
+            } catch { /* this account never allowed sending - try the next */ }
+        }
+        return null;
+    }
+
+    /** Who follow-ups would be sent as, or null when sending isn't allowed. */
+    public async sender(): Promise<string | null> {
+        return (await this.sendingAccount())?.username ?? null;
+    }
+
+    private static async graphError(response: Response): Promise<Error> {
+        const text = await response.text().catch(() => '');
+        let message = text.slice(0, 300);
+        try { message = (JSON.parse(text) as { error?: { message?: string } }).error?.message || message; } catch { /* plain text */ }
+        return new Error(`Microsoft refused (${response.status}): ${message}`);
+    }
+
+    /** One approved email, from the owner's own mailbox (kept in Sent Items). */
+    public async sendMail(mail: OutgoingMail): Promise<{ from: string }> {
+        const sender = await this.sendingAccount();
+        if (!sender) throw new Error('Sending is not allowed yet - press "Allow Clarus to send from Outlook" first.');
+        const response = await fetch(`${GRAPH}/me/sendMail`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${sender.token}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+                message: {
+                    subject: mail.subject,
+                    body: { contentType: 'Text', content: mail.body },
+                    toRecipients: mail.to.map((address) => ({ emailAddress: { address } })),
+                },
+                saveToSentItems: true,
+            }),
+        });
+        if (!response.ok) throw await CalendarConnector.graphError(response);
+        return { from: sender.username };
+    }
+
+    /** One approved meeting, booked in the owner's calendar. Microsoft sends
+     *  the invites itself. A Teams link is added when the account offers
+     *  Teams (work accounts: teamsForBusiness); otherwise its own default. */
+    public async createEvent(event: OutgoingEvent): Promise<BookedEvent> {
+        const sender = await this.sendingAccount();
+        if (!sender) throw new Error('Booking is not allowed yet - press "Allow Clarus to send from Outlook" first.');
+        const headers = { authorization: `Bearer ${sender.token}`, 'content-type': 'application/json' };
+        let provider: string | null = null;
+        try {
+            const cal = await fetch(`${GRAPH}/me/calendar?$select=allowedOnlineMeetingProviders,defaultOnlineMeetingProvider`, { headers });
+            if (cal.ok) {
+                const info = await cal.json() as { allowedOnlineMeetingProviders?: string[], defaultOnlineMeetingProvider?: string };
+                const allowed = info.allowedOnlineMeetingProviders ?? [];
+                provider = allowed.includes('teamsForBusiness') ? 'teamsForBusiness'
+                    : (info.defaultOnlineMeetingProvider && info.defaultOnlineMeetingProvider !== 'unknown') ? info.defaultOnlineMeetingProvider
+                    : (allowed.find((p) => p !== 'unknown') ?? null);
+            }
+        } catch { /* book it without an online link rather than not at all */ }
+        const start = new Date(event.startIso);
+        if (Number.isNaN(start.getTime())) throw new Error('The meeting time is not a valid date.');
+        const end = new Date(start.getTime() + Math.max(5, event.durationMinutes) * 60_000);
+        const utc = (d: Date) => d.toISOString().replace(/Z$/, '');
+        const response = await fetch(`${GRAPH}/me/events`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                subject: event.subject,
+                body: { contentType: 'Text', content: event.body },
+                start: { dateTime: utc(start), timeZone: 'UTC' },
+                end: { dateTime: utc(end), timeZone: 'UTC' },
+                // The owner organises it - they are not invited to their own meeting.
+                attendees: event.attendees.filter((a) => a.email.toLowerCase() !== sender.username.toLowerCase())
+                    .map((a) => ({ emailAddress: { address: a.email, name: a.name }, type: 'required' })),
+                ...(provider ? { isOnlineMeeting: true, onlineMeetingProvider: provider } : {}),
+            }),
+        });
+        if (!response.ok) throw await CalendarConnector.graphError(response);
+        const created = await response.json() as { id?: string, webLink?: string, onlineMeeting?: { joinUrl?: string } | null };
+        return { from: sender.username, eventId: created.id ?? '', webLink: created.webLink ?? null, joinUrl: created.onlineMeeting?.joinUrl ?? null, provider };
     }
 
     /** Graph event -> the pick-list shape (shared by the list and by-id fetches) */

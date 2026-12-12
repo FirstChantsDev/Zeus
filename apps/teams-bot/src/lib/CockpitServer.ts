@@ -6,6 +6,9 @@ import { Condition, MAX_CONDITIONS } from '../conditions';
 import { listRecords, readRecord, computeMetrics, applyActionUpdate, recordsDir } from './MeetingRecord';
 import { Ledger } from './Ledger';
 import { CalendarLike, UpcomingMeeting } from './CalendarConnector';
+import { startSend, cancelSend, dispatchSend, recoverInterruptedSends, SEND_HOLD_MS } from './FollowUps';
+import { postFollowUpToOrvaly } from '../connectors/orvaly/thread';
+import { loadAuth as loadOrvalyAuth } from '../connectors/orvaly/auth';
 
 /** Phase 10 M3: one turn of the chat-mode briefing, answered by the model
  *  (wired to Nudger.briefChat in gate.ts; null when there's no API key). */
@@ -120,6 +123,28 @@ export class CockpitServer {
     private meetingUrl: string;
     /** Phase 10: the owner's Outlook calendar, when configured (read-only) */
     private readonly calendar: CalendarLike | null;
+    /** 12 Dec: sends waiting out their 30-second hold, "file#actionId" -> timer */
+    private readonly sendTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    private _scheduleSend(file: string, actionId: string) {
+        const key = `${file}#${actionId}`;
+        this._clearSend(file, actionId);
+        this.sendTimers.set(key, setTimeout(() => {
+            this.sendTimers.delete(key);
+            void dispatchSend(file, actionId, {
+                calendar: this.calendar,
+                // Only when Clarus is signed in to Orvaly; otherwise just Outlook.
+                postToOrvaly: loadOrvalyAuth() || process.env.ORVALY_TOKEN ? postFollowUpToOrvaly : null,
+            });
+        }, SEND_HOLD_MS));
+    }
+
+    private _clearSend(file: string, actionId: string) {
+        const key = `${file}#${actionId}`;
+        const timer = this.sendTimers.get(key);
+        if (timer) clearTimeout(timer);
+        this.sendTimers.delete(key);
+    }
     /** Phase 10 M3: the chat-mode briefing brain (null without an API key) */
     private readonly onBriefChat: BriefChatHandler | null;
     /** The chat briefing so far, and the last calendar fetch (URLs stay here, server-side) */
@@ -276,8 +301,12 @@ export class CockpitServer {
                     const status = this.calendar
                         ? await this.calendar.status().catch(() => ({ configured: true, connected: false, account: null, accounts: [] as string[], selected: 'all' }))
                         : { configured: false, connected: false, account: null, accounts: [] as string[], selected: 'all' };
+                    // 12 Dec: who approved follow-ups go from (null = sending not allowed yet).
+                    // canSend tells the page this cockpit CAN send - the hosted hub
+                    // serves the same page without it, and keeps the old handoff.
+                    const sender = this.calendar?.sender && status.connected ? await this.calendar.sender().catch(() => null) : null;
                     res.writeHead(200, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify(status));
+                    res.end(JSON.stringify({ ...status, canSend: Boolean(this.calendar?.sendMail) && status.configured, sender }));
                 })();
             } else if (url === '/calendar/select' && req.method === 'POST') {
                 // Which calendar feeds the pick-list: 'all' or one account.
@@ -303,6 +332,19 @@ export class CockpitServer {
                         res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'disconnect failed' }));
                     }
                 });
+            } else if (url === '/calendar/send-auth') {
+                // "Allow Clarus to send from Outlook" - the opt-in wider sign-in.
+                void (async () => {
+                    try {
+                        if (!this.calendar?.sendAuthUrl) throw new Error('not supported');
+                        res.writeHead(302, { location: await this.calendar.sendAuthUrl() });
+                        res.end();
+                    } catch (error) {
+                        this.logger.error({ message: 'Send sign-in URL failed', data: error });
+                        res.writeHead(500, { 'content-type': 'text/plain' });
+                        res.end('Calendar is not configured - set MS_CLIENT_ID and MS_CLIENT_SECRET in .env');
+                    }
+                })();
             } else if (url === '/calendar/auth') {
                 // "Connect calendar" → bounce to Microsoft's own sign-in page.
                 void (async () => {
@@ -320,10 +362,12 @@ export class CockpitServer {
                 // Microsoft sends the owner back here with a one-time code.
                 void (async () => {
                     try {
-                        const code = new URL(req.url ?? '/', 'http://localhost').searchParams.get('code') ?? '';
-                        const account = await this.calendar!.handleCallback(code);
+                        const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+                        const state = params.get('state');
+                        const account = await (this.calendar as { handleCallback(code: string, state?: string | null): Promise<string> }).handleCallback(params.get('code') ?? '', state);
+                        const what = state === 'send' ? 'Clarus may now send approved follow-ups from' : 'Calendar connected as';
                         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-                        res.end(`<meta http-equiv="refresh" content="2;url=/"><body style="background:#0d1210;color:#eef4f0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh"><p>Calendar connected as <b>${account.replace(/</g, '&lt;')}</b> - taking you back…</p></body>`);
+                        res.end(`<meta http-equiv="refresh" content="2;url=/"><body style="background:#0d1210;color:#eef4f0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh"><p>${what} <b>${account.replace(/</g, '&lt;')}</b> - taking you back…</p></body>`);
                     } catch (error) {
                         this.logger.error({ message: 'Calendar sign-in failed', data: error });
                         res.writeHead(500, { 'content-type': 'text/plain' });
@@ -436,7 +480,19 @@ export class CockpitServer {
                 req.on('data', (chunk) => { body += chunk; });
                 req.on('end', () => {
                     try {
-                        const parsed = JSON.parse(body) as { actionId?: unknown, op?: unknown, body?: unknown, addClarus?: unknown };
+                        const parsed = JSON.parse(body) as { actionId?: unknown, op?: unknown, body?: unknown, addClarus?: unknown, recipients?: unknown, when?: unknown };
+                        const actionId = typeof parsed.actionId === 'string' ? parsed.actionId : '';
+                        // 12 Dec: Send (held 30 s on the server) and Cancel.
+                        if (parsed.op === 'send' || parsed.op === 'cancel') {
+                            const sendResult = parsed.op === 'send'
+                                ? startSend(file, { actionId, recipients: parsed.recipients, when: parsed.when })
+                                : cancelSend(file, actionId);
+                            if (sendResult.ok && parsed.op === 'send') this._scheduleSend(file, actionId);
+                            if (sendResult.ok && parsed.op === 'cancel') this._clearSend(file, actionId);
+                            res.writeHead(sendResult.ok ? 200 : sendResult.status, { 'content-type': 'application/json' });
+                            res.end(JSON.stringify(sendResult.ok ? { ok: true, record: sendResult.record, holdMs: SEND_HOLD_MS } : { ok: false, error: sendResult.error }));
+                            return;
+                        }
                         const result = applyActionUpdate(file, {
                             actionId: typeof parsed.actionId === 'string' ? parsed.actionId : '',
                             op: typeof parsed.op === 'string' ? parsed.op : '',
@@ -451,7 +507,10 @@ export class CockpitServer {
                     }
                 });
             } else if (url.startsWith('/history/')) {
-                const record = readRecord(url.slice('/history/'.length));
+                const recordFile = url.slice('/history/'.length);
+                // A send left 'sending' by a restart (no timer here) is marked failed, never left hanging.
+                if (![...this.sendTimers.keys()].some((k) => k.startsWith(`${recordFile}#`))) recoverInterruptedSends(recordFile);
+                const record = readRecord(recordFile);
                 res.writeHead(record ? 200 : 404, { 'content-type': 'application/json' });
                 res.end(JSON.stringify(record ?? { ok: false, error: 'record not found' }));
             } else if (url === '/shutdown' && req.method === 'POST') {

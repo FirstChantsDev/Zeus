@@ -1,0 +1,89 @@
+import type { MeetingAction } from '../../lib/MeetingRecord';
+import { followUpWhen } from '../../lib/FollowUps';
+
+/**
+ * Follow-ups IN the call (12 Dec, Calvin): before the meeting ends Clarus
+ * asks whether it should send the follow-ups - emails and meeting invites -
+ * and sends only when the owner says yes. Plain-language matching only; no
+ * model call is needed to understand "yes, send them".
+ */
+
+/** "Clarus, any follow-ups?", "what should you send?", "send the invites" */
+export const asksForFollowUps = (text: string) =>
+    /\b(follow[- ]?ups?|next steps?|anything to send|what (?:should|will|would) you send|(?:send|draft) (?:out |round |over )?(?:the |any |those )?(?:emails?|invites?|invitations?|messages?|notes?)|book (?:the |a )?(?:follow[- ]?up|meeting|call))\b/i.test(text);
+
+/** The owner closing the meeting: the moment to offer follow-ups. */
+export const wrapsUp = (text: string) =>
+    /\b(let'?s (?:wrap(?: it)? up|call it|finish|end (?:it|there|here))|wrap(?:ping)? up|that'?s (?:everything|all(?: for today)?|it for today)|we'?re (?:done|finished)(?: here| for today)?|anything else before we (?:go|finish|end)|thanks,? everyone)\b/i.test(text);
+
+export type FollowUpReply = { pick: 'all' } | { pick: 'none' } | { pick: number[] };
+
+const NUMBER_WORDS: Record<string, number> = { one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5 };
+
+/**
+ * The owner's answer to "shall I send these?". Returns null when the line
+ * is not an answer at all (the meeting carries on).
+ */
+export const readFollowUpReply = (text: string, offered: Array<Pick<MeetingAction, 'type'>>): FollowUpReply | null => {
+    // "the second one" names item 2, not items 1 and 2.
+    const t = text.toLowerCase().replace(/\b(first|second|third|fourth|fifth|that|this|the|last) ones?\b/g, '$1');
+    if (/\b(don'?t|do not|no need to|no,? (?:don'?t|thanks|thank you)|not now|hold off|leave (?:them|it|those)|skip (?:them|it|those|all)|none of (?:them|those)|no thanks)\b/.test(t)
+        || /^\W*(?:clarus\W+)?no\W*$/.test(t)) return { pick: 'none' };
+    // "send 1 and 3", "just the second one", "only number two"
+    const picks = new Set<number>();
+    for (const m of t.matchAll(/\b(?:number |no\.? ?|item )?([1-5])\b/g)) picks.add(Number(m[1]));
+    for (const [word, n] of Object.entries(NUMBER_WORDS)) if (new RegExp(`\\b${word}\\b`).test(t)) picks.add(n);
+    // "only the email(s)" / "just the invite"
+    const wantsEmail = /\b(?:only|just) (?:the )?emails?\b/.test(t);
+    const wantsInvite = /\b(?:only|just) (?:the )?(?:invites?|invitations?|meetings?|calendar)\b/.test(t);
+    const saysSend = /\b(send|book|go ahead|do it|yes|yeah|yep|please do|sounds good|go for it|approved?|confirm(?:ed)?)\b/.test(t);
+    if (!saysSend && !picks.size && !wantsEmail && !wantsInvite) return null;
+    if (wantsEmail || wantsInvite) {
+        const chosen = offered.map((a, i) => ({ a, n: i + 1 }))
+            .filter(({ a }) => (wantsEmail && a.type === 'email') || (wantsInvite && a.type === 'calendar'))
+            .map(({ n }) => n);
+        return chosen.length ? { pick: chosen } : null;
+    }
+    const valid = [...picks].filter((n) => n >= 1 && n <= offered.length).sort((a, b) => a - b);
+    if (valid.length) return { pick: valid };
+    if (/\b(send|book|go ahead|do it|yes|yeah|yep|please do|go for it|approved?|confirm(?:ed)?)\b/.test(t)) return { pick: 'all' };
+    return null;
+};
+
+/** "Clarus, stop" / "cancel that" / "don't send" during the 30-second hold. */
+export const cancelsSend = (text: string) =>
+    /\b(stop|cancel|hold on|wait|don'?t send|do not send|abort|hang on)\b/i.test(text);
+
+/** Who an action goes to, readable in the call. */
+const who = (a: MeetingAction) => {
+    const people = a.recipients ?? [];
+    if (!people.length) return 'no one named';
+    return people.map((r) => r.email ? `${r.name.split(' ')[0]} (${r.email})` : `${r.name.split(' ')[0]} (no email)`).join(', ');
+};
+
+/** Why an action can't be sent from the call, or null when it can. */
+export const notSendableWhy = (a: MeetingAction): string | null => {
+    if (a.type !== 'email' && a.type !== 'calendar') return 'it stays in the cockpit';
+    if (!(a.recipients ?? []).some((r) => r.email)) return 'I have no email address - it stays in the cockpit for you to fill in';
+    if (a.type === 'calendar' && !a.when) return 'no time was agreed - pick one in the cockpit';
+    return null;
+};
+
+/** The offer posted in the call: numbered, so "send 2" is unambiguous. */
+export const offerText = (actions: MeetingAction[], ownerName: string, sender: string | null) => {
+    const lines = actions.map((a, i) => {
+        const why = notSendableWhy(a);
+        const what = a.type === 'email'
+            ? `Email to ${who(a)}: "${a.title}"`
+            : a.type === 'calendar'
+                ? `${a.when ? `Teams meeting ${followUpWhen(a.when)}` : 'Meeting (no time agreed)'}, ${a.suggestedDurationMinutes || 30} min: "${a.title}" - invite ${who(a)}`
+                : `Share the decision record: "${a.title}"`;
+        return `${i + 1}. ${what}${why ? ` (${why})` : ''}`;
+    });
+    const from = sender ? `from ${ownerName || 'your'}'s Outlook` : '';
+    const head = `[CLARUS] Before we finish - shall I send these follow-ups${from ? ` ${from}` : ''}?`;
+    const tail = sender
+        ? `Say "Clarus, send them", "send 1", or "no thanks". You'll have 30 seconds to stop it.`
+        : `I can't send yet: ${ownerName || 'the organiser'} needs to press "Allow Clarus to send from Outlook" in the cockpit once. They'll be waiting there as drafts.`;
+    return [head, ...lines, tail].join('\n');
+};
