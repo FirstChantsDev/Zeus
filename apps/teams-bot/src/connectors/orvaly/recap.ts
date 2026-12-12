@@ -57,8 +57,14 @@ const THIS_CALL = /\b(so far|this call|this meeting|today)\b/i;
 // decide") but asks about what is still ahead: that is this call's board.
 const STILL_TO_DECIDE = /\b(need|needs|have|has|got|still|going|want) to (decide|agree|settle|choose|pick|make)\b|\bstill (?:to )?(?:be )?decided\b/i;
 
+// "Claris, what decisions have been made on this call so far." (12 Dec, real
+// Orvaly) matched nothing and went unanswered. Any question about the
+// decisions is a recap - unless it points at an earlier meeting.
+const ASKS_ABOUT_DECISIONS = /\b(what|which|any|how many)\b[^.?!]{0,30}\b(decisions?|conditions?)\b/i;
+
 export const classifyRequest = (text: string): 'recap' | 'ledger' | null => {
     if (STILL_TO_DECIDE.test(text) && asksForRecap(text)) return 'recap';
+    if (ASKS_ABOUT_DECISIONS.test(text)) return LEDGER_QUESTION.test(text) && !THIS_CALL.test(text) ? 'ledger' : 'recap';
     if (LEDGER_QUESTION.test(text)) return THIS_CALL.test(text) ? 'recap' : 'ledger';
     return asksForRecap(text) ? 'recap' : null;
 };
