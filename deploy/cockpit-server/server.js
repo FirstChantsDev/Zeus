@@ -737,6 +737,30 @@ const server = http.createServer(async (req, res) => {
             answer(res, 200, { entries: project ? ledger.list({ project }).entries : [] });
             return;
         }
+        // 12 Dec: follow-ups offered IN the call. The Outlook sign-in lives
+        // here on the hub, so the bot asks who can send, and hands over the
+        // owner-confirmed actions to send (the bot already held them 30 s).
+        if (url === '/bot/sender' && req.method === 'GET') {
+            const calStatus = await calendar.status().catch(() => ({ connected: false }));
+            answer(res, 200, { sender: calStatus.connected ? await calendar.sender().catch(() => null) : null });
+            return;
+        }
+        if (url === '/bot/followups' && req.method === 'POST') {
+            try {
+                const body = JSON.parse(await readBody(req));
+                const meta = { meetingName: String(body.meetingName || 'the meeting'), ownerName: String(body.ownerName || '') };
+                const actions = Array.isArray(body.actions) ? body.actions.slice(0, 5) : [];
+                const events = [];
+                for (const action of actions) {
+                    if (!action || action.status !== 'sending') continue;
+                    events.push(...await followups.deliverAction(action, meta, calendar));
+                }
+                answer(res, 200, { ok: true, actions, events });
+            } catch {
+                answer(res, 400, { ok: false, error: 'body must be JSON' });
+            }
+            return;
+        }
         if (url === '/bot/brief' && req.method === 'GET') {
             // Hand each brief over exactly once; the bot then owns that meeting.
             // Milestone 3: a scheduled follow-up may still be waiting for its
