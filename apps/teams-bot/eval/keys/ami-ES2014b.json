@@ -1,0 +1,41 @@
+{
+  "meetingId": "ami-ES2014b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will feature a locator function that responds to clapping.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "There will be a device that allows the user to enter two numbers separately to get a two-digit number in order to reduce the overall number of buttons.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The remote will feature a panel that hides complicated functions on the back of the device.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "Buttons to adjust picture quality, channel tuning, and other settings will be hidden in this panel; the number pad, the channel- and volume-changing and power buttons will remain on the main interface.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will be single-curved with a cherry design on top.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

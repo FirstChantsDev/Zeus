@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-DenverCityCouncil_07142014",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: INFORMATION ONLY: Approves a Cooperation Agreement between the City and County of Denver and the Denver Urban Renewal Authority for the 2300 Welton Project...",
+      "statement": "Outcome not clear from the transcript: INFORMATION ONLY:  Approves a Cooperation Agreement between the City and County of Denver and the Denver Urban Renewal Authority for the 2300 Welton Project to establish, among other matters, the parameters for tax increment financing with incremental property taxes in Council District 8.  (HEALTH SAFETY EDUCATION AND SERVICES) Approves a Cooperation Agreement between the City and County of Denver and the Denver Urban Renewal Authority for the 2300 Welton Project to establish, among other matters, the parameters for tax increment financing with incremental property taxes in Council District 8.  The last reguarly scheduled Council meeting within the 30-day review period is on    .  The Committee approved filing this bill at its meeting on 6-3-14.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_07142014_14-0470"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: A proclamation acknowledging the Indian Arts and Crafts Act of 1990 and The American Indian Arts and Crafts Symposium in Denver. A proclamation...",
+      "statement": "Outcome not clear from the transcript: A proclamation acknowledging the Indian Arts and Crafts Act of 1990 and The American Indian Arts and Crafts Symposium in Denver. A proclamation acknowledging the Indian Arts and Crafts Act of 1990 and The American Indian Arts and Crafts Symposium in Denver.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_07142014_14-0583"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: A RESOLUTION supporting the taxation of big businesses in Seattle to fund housing and essential services, urging the Washington State Legislature to oppose...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

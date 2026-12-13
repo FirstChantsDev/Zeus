@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-BostonCC_10202021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: On the Ordinance, referred on March 3, 2021, Docket #0397, Ordinance on Surveillance Oversight and Information Sharing, the committee submitted a report...",
+      "statement": "Approved: On the Ordinance, referred on March 3, 2021, Docket #0397, Ordinance on Surveillance Oversight and Information Sharing, the committee submitted a report recommending ordinance ought to pass in a new draft. The report was accepted; the ordinance was passed in a new draft.",
+      "status": "decided",
+      "ref": "BostonCC_10202021_2021-0397"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt the Budget Oversight Committee's proposed funding recommendations, as amended, to the FY 15 Proposed Budget. (A-11)",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

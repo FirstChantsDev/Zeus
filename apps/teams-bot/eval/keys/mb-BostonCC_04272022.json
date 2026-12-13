@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-BostonCC_04272022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: On the message and order, to which was referred on March 9, 2022, Docket #0347, authorizing the City of Boston to accept and expend the amount of Two...",
+      "statement": "Approved: On the message and order, to which was referred on March 9, 2022, Docket #0347, authorizing the City of Boston to accept and expend the amount of Two Hundred Sixty-Six Thousand Five Hundred Dollars ($266,500.00) in the form of a grant for the FY22 Local Cultural Council Program, awarded by the Massachusetts Cultural Council to be administered by the Mayor’s Office of Arts & Culture. The grant will fund innovation arts, humanities and interpretive sciences programming that enhance the quality of life in our city, the committee submitted a report recommending that the order ought to pass.",
+      "status": "decided",
+      "ref": "BostonCC_04272022_2022-0347"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: The message and order, to which was referred on March 23, 2022, Docket #0403, to reduce the FY22 appropriation for the Reserve for Collective Bargaining by...",
+      "statement": "Approved: The message and order, to which was referred on March 23, 2022, Docket #0403, to reduce the FY22 appropriation for the Reserve for Collective Bargaining by Two Million Nine Hundred Fifty Four Thousand Eight Hundred and Twenty Eight Dollars ($2,954,828.00) to provide funding for various department for the FY22 increases contained within the collective bargaining agreement between the City of Boston and the American Federation of State, County and Municipal Employees AFL-CIO, Council 93 (AFSCME), the committee submitted a report recommending that the order ought to pass.",
+      "status": "decided",
+      "ref": "BostonCC_04272022_2022-0403"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt resolution Expressing Intent to Prioritize Spending of Transactions and Use Tax (TUT) Revenue for Specific Purposes, relating to the...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

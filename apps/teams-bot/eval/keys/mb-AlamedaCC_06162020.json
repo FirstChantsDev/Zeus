@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_06162020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Recommendation to Authorize the City Manager to Execute a Three-Year Staffing Services Agreement Between the City of Alameda and the Housing Authority of...",
+      "statement": "Outcome not clear from the transcript: Recommendation to Authorize the City Manager to Execute a Three-Year Staffing Services Agreement Between the City of Alameda and the Housing Authority of the City of Alameda for $1,294,970 for Fiscal Year 2020-21, $1,376,529, for Fiscal Year 2021-22, and $1,471,870 for Fiscal Year 2022-23, to Administer the  Rent Control Ordinance (Ordinance No. 3250) and Implementing Regulations for the City of Alameda’s Rent Program. (Community Development 265)",
+      "status": "unclear",
+      "ref": "AlamedaCC_06162020_2020-8036"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to authorize City Manager, or designee, to execute a contract, and all necessary documents including any necessary amendments, with Evolution...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

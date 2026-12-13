@@ -1,0 +1,38 @@
+{
+  "meetingId": "mb-DenverCityCouncil_01192021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A resolution approving a proposed Fourth Amendment between the City and County of Denver and Prospect International Airport Services, Inc. concerning a...",
+      "statement": "Outcome not clear from the transcript: A resolution approving a proposed Fourth Amendment between the City and County of Denver and Prospect International Airport Services, Inc. concerning a space lease for wheelchair support to airline partners at Denver International Airport. Amends an agreement with Prospect International Airport Services, Inc. by updating the space exhibits as three apron level spaces were returned, leaving one space on Concourse A and two spaces on Concourse C for wheelchair support to airline partners at Denver International Airport (202055498). The last regularly scheduled Council meeting within the 30-day review period is on 2-8-21. The Committee approved filing this item at its meeting on 1-6-21.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01192021_21-0008"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for multiple properties along East Hampden Avenue in Hampden and South Hampden. Approves a...",
+      "statement": "Outcome not clear from the transcript: A bill for an ordinance changing the zoning classification for multiple properties along East Hampden Avenue in Hampden and South Hampden. Approves a legislative map amendment to rezone multiple properties from S-MX-5 UO-1, UO-2, S-MX-5, S-MX-3, B-3, B-3 with waivers, R-MU-30, S-MX-2, B-1, P-1 waivers, B-2, B-2 with waivers, S-CC-3X, PUD 173, PUD 198 to S-MX-3A, S-MX-5A and S-MX-5A UO-1, UO-2 (creates a main street district along the Hampden corridor), located in the Southmoor/Hampden neighborhoods in Council District 4. The Committee approved filing this item at its meeting on 12-8-20.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01192021_20-1435"
+    },
+    {
+      "id": "d3",
+      "topic": "Council decision on: A resolution approving a proposed Third Amendatory Agreement between the City and County of Denver and Securitas Security Services USA, Inc. to increase the...",
+      "statement": "Outcome not clear from the transcript: A resolution approving a proposed Third Amendatory Agreement between the City and County of Denver and Securitas Security Services USA, Inc. to increase the maximum contract amount and extend the term for security personnel at various homeless shelters and facilities during the COVID-19 health crisis. Amends a contract with Securitas Security Services USA, Inc. by adding $5 million for a new total of $7.5 million and five months for a new end date of 6-30-21 to provide security personnel services at congregate and non-congregate shelter locations in response to the COVID 19 pandemic (202057156-03). The last regularly scheduled Council meeting within the 30-day review period is on 2-8-21. The Committee approved filing this item at its meeting on 1-5-21.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01192021_21-0005"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to declare ordinance amending the Long Beach Municipal Code by adding Chapter 18.29 regarding vacant lots, read and adopted as read. (Citywide)",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

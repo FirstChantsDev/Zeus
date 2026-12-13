@@ -1,0 +1,48 @@
+{
+  "meetingId": "ami-ES2008b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The team will not work with teletext.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will be used only with televisions.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The corporate image must be recognizable on the remote.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The team's design will focus on simplicity and fashion.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will resemble the potato prototype.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Rather than define a specific target group by age, the team will define objectives such as fashion and simplicity instead.",
+    "The remote will contain a function to aid in its recovery when lost.",
+    "The remote will have large buttons for essential functions.",
+    "The remote will have a possibility to get extra functions.",
+    "The buttons for extra, infrequently used functions will be hidden in the design in some manner.",
+    "The remote will have a charging station."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

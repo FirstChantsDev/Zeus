@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-DenverCityCouncil_01172017",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for 4211 Inca Street. Rezones property located at 4211 Inca Street from I-A, UO-2 to C-RX-8 (from...",
+      "statement": "Outcome not clear from the transcript: A bill for an ordinance changing the zoning classification for 4211 Inca Street. Rezones property located at 4211 Inca Street from I-A, UO-2 to C-RX-8 (from industrial to residential mixed-use) in Council District 1. The Committee approved filing this bill at its meeting on 12-6-16.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01172017_16-1199"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: A resolution approving a proposed Purchase and Sale Agreement between the City and County of Denver and Crosscheck LLC for acquisition of property located...",
+      "statement": "Outcome not clear from the transcript: A resolution approving a proposed Purchase and Sale Agreement between the City and County of Denver and Crosscheck LLC for acquisition of property located at 7900 E. Colfax Ave. Approves a $650,000 purchase and sale agreement with Crosscheck LLC for purchase of 7900 East Colfax Avenue to allow the Office of Economic Development to work with a community partner to create an affordable housing project in Council District 5 (FINAN 201631601). The last regularly scheduled Council meeting within the 30-day review period is on 2-6-17. The Committee approved filing this resolution by consent on 12-13-16.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01172017_16-1294"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the public hearing, and grant an Entertainment Permit with conditions on the...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

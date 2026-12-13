@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-BostonCC_09222021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: On the message and order, referred on September 25, 2021 Docket #0955, authorizing the City of Boston to accept and expend the amount of Four Million...",
+      "statement": "Outcome not clear from the transcript: On the message and order, referred on September 25, 2021 Docket #0955, authorizing the City of Boston to accept and expend the amount of Four Million Dollars ($4,000,000.00) in the form of a grant for the Allston-Brighton Homeowner Fund, awarded by the Boston Redevelopment Authority to be administered by the Department of Neighborhood Development. The grant will fund programming to foster affordable homeownership and homeowner stability in Allston Brighton, the committee submitted a report recommending the order ought to pass in a new draft. The report was accepted; the order was passed in a new draft.",
+      "status": "unclear",
+      "ref": "BostonCC_09222021_2021-0955"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: On the message and order, referred September 15, 2021 Docket 0953, authorizing the City of Boston to accept and expend the amount of Twenty Five Million...",
+      "statement": "Approved: On the message and order, referred September 15, 2021 Docket 0953, authorizing the City of Boston to accept and expend the amount of Twenty Five Million Dollars ($25,000,000.00) in the form of a grant for the Commonwealth Builder Program, awarded by the Massachusetts Housing Partnership to be administered by the Department of Neighborhood Development. The grant will fund the creation of workforce homeownership housing units and the long-term availability of those units to eligible moderate-income households, the committee submitted a report recommending the order ought to pass. The report was accepted; the order was passed.",
+      "status": "decided",
+      "ref": "BostonCC_09222021_2021-0953"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive and file a presentation from the Parks, Recreation and Marine and Water Departments on the status of water conservation efforts....",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-ES2011b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "A locator device separate from the remote will be incorporated into the design, which will operate with radio signal.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "Speech recognition will not be used.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The group decided that their target marketing group would be mostly teenagers and young professionals.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "There will not be a stand in which the remote is placed when not in use.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided that the fruit and vegetable shapes of the device were uncomfortable to hold.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The group decided that the locator function eliminated the need for this component.",
+    "The locator function will not involve an LED indicator; the remote will simply emit a sound when located.",
+    "The main interface will include a power button.",
+    "The main interface will include a scroll wheel function in place of a number pad."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

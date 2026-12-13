@@ -1,0 +1,48 @@
+{
+  "meetingId": "ami-ES2006d",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will be black/yellow color and the shape of a banana.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "Remote flips open on side.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "LCD and push buttons inside flip-open door.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The LCD will display the main menu, which offers various options.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided that the prototype and the final production cost satisfied enough of their initial criteria to able to continue with the project.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Has an on/off button, channel flipping, volume scroller on side.",
+    "Corporate logo will be in grey.",
+    "Remote uses one simple battery and an advanced chip.",
+    "Single-curved surface.",
+    "Rubber case material.",
+    "Locator will have a beep instead of a speaker."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

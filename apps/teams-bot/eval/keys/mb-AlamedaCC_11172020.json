@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_11172020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Public Hearing to Consider Adoption of Resolution Amending Master Fee Resolution No. 12191 to Revise and Add Recreation and Park Fees for Calendar Year...",
+      "statement": "Approved: Public Hearing to Consider Adoption of Resolution Amending Master Fee Resolution No. 12191 to Revise and Add Recreation and Park Fees for Calendar Year 2021. (Recreation and Parks 280)",
+      "status": "decided",
+      "ref": "AlamedaCC_11172020_2020-8447"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to request City Manager to have the LGBTQ Pride flag fly every day at city hall to show support for the LGBTQ community here in Long Beach...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

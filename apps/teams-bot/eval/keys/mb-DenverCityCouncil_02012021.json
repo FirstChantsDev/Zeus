@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_02012021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for 4144 North Hooker Street in Berkeley. Approves a map amendment to rezone property from U-SU-C...",
+      "statement": "Approved: A bill for an ordinance changing the zoning classification for 4144 North Hooker Street in Berkeley. Approves a map amendment to rezone property from U-SU-C to U-SU-C1 (allows for an accessory dwelling unit), located at 4144 Hooker Street in Council District 1. The Committee approved filing this item at its meeting on 12-15-20.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_02012021_20-1477"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt Plans and Specifications No. R-7013 for the Improvements of Studebaker Road between Spring Street and Wardlow Road; award a contract...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

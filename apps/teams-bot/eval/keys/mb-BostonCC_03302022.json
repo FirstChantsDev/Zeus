@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-BostonCC_03302022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Resolution in support of H.3457/S.2309, An Act relative to electric bicycles. On motion of Councilor Breadon, Rule 12 was invoked to include Councilors...",
+      "statement": "Approved: Resolution in support of H.3457/S.2309, An Act relative to electric bicycles. On motion of Councilor Breadon, Rule 12 was invoked to include Councilors Louijeune and Bok as co-sponsors.",
+      "status": "decided",
+      "ref": "BostonCC_03302022_2022-0438"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to declare ordinance amending the Long Beach Municipal Code by adding Chapter 8.120, temporary enforcement of Long Beach Health Orders...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

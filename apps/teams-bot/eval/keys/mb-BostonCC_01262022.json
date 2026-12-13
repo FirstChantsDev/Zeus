@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-BostonCC_01262022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Councilor Flynn for Councilor Arroyo offered the following: Order for the appointment of temporary employee Judnise Guillett in City Council effective...",
+      "statement": "Approved: Councilor Flynn for Councilor Arroyo offered the following: Order for the appointment of temporary employee Judnise Guillett in City Council effective December 11, 2021.",
+      "status": "decided",
+      "ref": "BostonCC_01262022_2022-0206"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the public hearing, find that the area to be vacated is not needed for present...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

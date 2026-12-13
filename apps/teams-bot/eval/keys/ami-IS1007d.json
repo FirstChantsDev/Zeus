@@ -1,0 +1,45 @@
+{
+  "meetingId": "ami-IS1007d",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will feature rechargeable double-A batteries and a charging stand.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote can be customized for adults, children, or the elderly.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The remote has a misplacement reminder that sends a message to the television screen to remind users to put the remote back in the charger when not in use.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The remote features a modular design that allows users to add as many or as few components as they wish to the basic model.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided to remove the solar panel in order to keep the price point of the device close to the original goal.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The group was unsatisfied with the design and decided to continue working on it, focusing on a fancier design.",
+    "The remote will not feature an LCD screen or voice recognition.",
+    "The group decided that the teamwork and leadership of the project were good, but that not enough information was given about each meeting's agenda."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

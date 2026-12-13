@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-BostonCC_02162022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Resolution calling on the Biden Administration to cease deportations of Haitian migrants under Title 42.",
+      "statement": "Approved: Resolution calling on the Biden Administration to cease deportations of Haitian migrants under Title 42.",
+      "status": "decided",
+      "ref": "BostonCC_02162022_2022-0297"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt Specifications No. RFP PR17-022 and authorize City Manager, or designee, to execute all documents necessary to enter into agreements...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-AlamedaCC_10062015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Introduction of Ordinance Approving a Lease and Authorizing the City Manager to Execute Documents Necessary to Implement the Terms of a 3-Year Lease with...",
+      "statement": "Approved: Introduction of Ordinance Approving a Lease and Authorizing the City Manager to Execute Documents Necessary to Implement the Terms of a 3-Year Lease with CSI Mini-Storage, LLC., a California Limited Liability Company, for Buildings 338, 608, and 608A-C Collectively Located at 50 and 51 West Hornet Avenue at Alameda Point.  (Base Reuse 819009)",
+      "status": "decided",
+      "ref": "AlamedaCC_10062015_2015-2061"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Recommendation to Reject All Bids and Authorize a Call for Rebid for the Demolition and Clean-up of Vacant Apartment Buildings Located at Orion Street, West...",
+      "statement": "Approved: Recommendation to Reject All Bids and Authorize a Call for Rebid for the Demolition and Clean-up of Vacant Apartment Buildings Located at Orion Street, West Tower Avenue and Stardust Place at Alameda Point. (Base Reuse 819099)",
+      "status": "decided",
+      "ref": "AlamedaCC_10062015_2015-2058"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt Specifications No. RFQ DV17-038 and award contracts to Bureau Veritas North America, Inc., of Costa Mesa, CA; California Code Check,...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-BostonCC_10062021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Resolution to declare October as Co-operative Month in the City of Boston. On motion of Councilor Campbell, the rules were suspended; the resolution was...",
+      "statement": "Approved: Resolution to declare October as Co-operative Month in the City of Boston. On motion of Councilor Campbell, the rules were suspended; the resolution was adopted.",
+      "status": "decided",
+      "ref": "BostonCC_10062021_2021-1046"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Order for a hearing to discuss investments in electric vehicle charging infrastructure & electrifying the City of Boston's vehicle fleet.",
+      "statement": "Outcome not clear from the transcript: Order for a hearing to discuss investments in electric vehicle charging infrastructure & electrifying the City of Boston's vehicle fleet.",
+      "status": "unclear",
+      "ref": "BostonCC_10062021_2021-1044"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the public hearing, find that the area to be vacated is not needed for present...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}
