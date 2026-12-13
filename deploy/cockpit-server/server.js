@@ -29,6 +29,7 @@ const calendar = require('./calendar');
 const ledger = require('./ledger');
 // Phase 18 M6: Slack - proof in, answers out, decisions posted (on approval only).
 const slack = require('./slack');
+const followups = require('./followups'); // 12 Dec: approved follow-ups sent from Outlook
 
 const PORT = Number(process.env.PORT) || 4400;
 const ACCESS_CODE = process.env.ACCESS_CODE || 'zeus-demo';
@@ -1126,7 +1127,10 @@ const server = http.createServer(async (req, res) => {
     // access code (the OAuth callback is a top-level redirect, so the
     // SameSite=Lax session cookie rides along).
     if (url === '/calendar/status') {
-        answer(res, 200, await calendar.status().catch(() => ({ configured: true, connected: false, account: null, accounts: [], selected: 'all' })));
+        const calStatus = await calendar.status().catch(() => ({ configured: true, connected: false, account: null, accounts: [], selected: 'all' }));
+        // 12 Dec: canSend = this cockpit can send approved follow-ups; sender = from whom (null = not allowed yet).
+        const sender = calStatus.connected ? await calendar.sender().catch(() => null) : null;
+        answer(res, 200, { ...calStatus, canSend: Boolean(calStatus.configured), sender });
         return;
     }
     // Which calendar feeds the pick-list: 'all' or one signed-in account.
@@ -1163,6 +1167,18 @@ const server = http.createServer(async (req, res) => {
         }
         return;
     }
+    if (url === '/calendar/send-auth') {
+        // "Allow Clarus to send from Outlook" - the opt-in wider sign-in.
+        try {
+            res.writeHead(302, { location: await calendar.sendAuthUrl(req) });
+            res.end();
+        } catch (error) {
+            console.error('Send sign-in URL failed:', error);
+            res.writeHead(500, { 'content-type': 'text/plain' });
+            res.end('Calendar is not configured - set MS_CLIENT_ID and MS_CLIENT_SECRET on the cockpit service');
+        }
+        return;
+    }
     if (url === '/auth/callback') {
         const params = new URL(req.url || '/', 'http://localhost').searchParams;
         const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1185,9 +1201,11 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         try {
-            const account = await calendar.handleCallback(req, params.get('code') || '');
+            const state = params.get('state');
+            const account = await calendar.handleCallback(req, params.get('code') || '', state);
+            const what = state === 'send' ? 'Clarus may now send approved follow-ups from' : 'Calendar connected as';
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-            res.end(`<meta http-equiv="refresh" content="2;url=/"><body style="background:#faf8f3;color:#1c1a16;font-family:'Instrument Sans',sans-serif;display:flex;align-items:center;justify-content:center;height:100vh"><p>Calendar connected as <b>${escapeHtml(account)}</b> - taking you back…</p></body>`);
+            res.end(`<meta http-equiv="refresh" content="2;url=/"><body style="background:#faf8f3;color:#1c1a16;font-family:'Instrument Sans',sans-serif;display:flex;align-items:center;justify-content:center;height:100vh"><p>${what} <b>${escapeHtml(account)}</b> - taking you back…</p></body>`);
         } catch (error) {
             console.error('Calendar sign-in failed:', error);
             failPage((error && (error.errorCode ? `${error.errorCode}: ${error.errorMessage || error.message}` : error.message)) || 'unknown error');
@@ -1318,6 +1336,25 @@ const server = http.createServer(async (req, res) => {
             if (!record) { answer(res, 404, { ok: false, error: 'record not found' }); return; }
             const action = (record.actions || []).find((a) => a.id === parsed.actionId);
             if (!action) { answer(res, 404, { ok: false, error: 'action not found' }); return; }
+            // 12 Dec: Send (held 30 s on the server) and Cancel - mirror of the local cockpit.
+            if (parsed.op === 'send' || parsed.op === 'cancel') {
+                const result = parsed.op === 'send'
+                    ? followups.startSend(record, { actionId: action.id, recipients: parsed.recipients, when: parsed.when })
+                    : followups.cancelSend(record, action.id);
+                if (!result.ok) { answer(res, result.status, { ok: false, error: result.error }); return; }
+                try { fs.writeFileSync(path.join(RECORDS_DIR, file), JSON.stringify(record, null, 2)); } catch { answer(res, 500, { ok: false, error: 'could not write the record' }); return; }
+                if (parsed.op === 'send') {
+                    followups.schedule(file, action.id, {
+                        load: readRecord,
+                        save: (f, r) => fs.writeFileSync(path.join(RECORDS_DIR, f), JSON.stringify(r, null, 2)),
+                        calendar,
+                    });
+                } else {
+                    followups.clear(file, action.id);
+                }
+                answer(res, 200, { ok: true, record, holdMs: followups.SEND_HOLD_MS });
+                return;
+            }
             const stamp = (type, detail, data) => {
                 record.events.push({ at: new Date().toISOString(), type, detail, ...(data ? { data } : {}) });
             };
@@ -1329,7 +1366,7 @@ const server = http.createServer(async (req, res) => {
                 action.body = body;
             } else if (parsed.op === 'approve') {
                 if (action.status === 'dismissed') { answer(res, 409, { ok: false, error: 'this action was dismissed' }); return; }
-                if (action.status !== 'approved') {
+                if (action.status === 'proposed') { // approved / sending / sent: nothing to do (never re-sent)
                     // Phase 18 M6: approving a Slack post SENDS it - the one
                     // action that leaves Clarus, and only on this tap. If
                     // Slack refuses, the action stays proposed and says why.
@@ -1389,7 +1426,7 @@ const server = http.createServer(async (req, res) => {
                     });
                 }
             } else if (parsed.op === 'dismiss') {
-                if (action.status === 'approved') { answer(res, 409, { ok: false, error: 'this action was already approved' }); return; }
+                if (action.status !== 'proposed' && action.status !== 'dismissed') { answer(res, 409, { ok: false, error: 'this action was already approved' }); return; }
                 if (action.status !== 'dismissed') {
                     action.status = 'dismissed';
                     stamp('action-dismissed', `Action dismissed: [${action.type}] ${action.title}`, { actionId: action.id });
@@ -1416,7 +1453,12 @@ const server = http.createServer(async (req, res) => {
         return;
     }
     if (url.startsWith('/history/')) {
-        const record = readRecord(url.slice('/history/'.length));
+        const recordFile = url.slice('/history/'.length);
+        const record = readRecord(recordFile);
+        // A send left 'sending' by a redeploy is marked failed, never left hanging.
+        if (record && followups.recover(recordFile, record)) {
+            try { fs.writeFileSync(path.join(RECORDS_DIR, recordFile), JSON.stringify(record, null, 2)); } catch { /* next read tries again */ }
+        }
         answer(res, record ? 200 : 404, record ?? { ok: false, error: 'record not found' });
         return;
     }
