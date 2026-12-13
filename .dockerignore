@@ -117,3 +117,16 @@ jspm_packages/
 # Temporary folders
 tmp/
 temp/ 
+# 12 Dec 2026: never upload local copies, secrets or personal data to Railway.
+# ".env" above only covers the repo root - a nested copy (Zeus/.env) held keys.
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.sample
+Zeus/
+.claude/
+records/
+ledger/
+calendar-token.json
+calendar-prefs.json
+*.bat
