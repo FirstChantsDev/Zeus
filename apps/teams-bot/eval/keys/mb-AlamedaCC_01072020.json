@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_01072020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Public Hearing to Consider Approving the Housing and Community Development Needs Statement and Priority Needs and Objectives for the Community Development...",
+      "statement": "Approved: Public Hearing to Consider Approving the Housing and Community Development Needs Statement and Priority Needs and Objectives for the Community Development Block Grant (CDBG) Annual and Five-Year Plans. (Housing 236)",
+      "status": "decided",
+      "ref": "AlamedaCC_01072020_2020-7531"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive and file a presentation providing an update on the status of LB COAST. (Citywide)",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

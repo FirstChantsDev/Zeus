@@ -1,0 +1,45 @@
+{
+  "meetingId": "ami-ES2012c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will have a long-term battery source.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will contain a custom chip.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "Will be curved, shape similar to a computer mouse, but narrower.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "Will have voice with fewer buttons.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will be made of light weight plastic, and a light gray color.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Will have menu, channel, power, volume buttons.",
+    "No display screen.",
+    "If used, face plates will be cheap."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

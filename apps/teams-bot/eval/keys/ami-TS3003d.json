@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-TS3003d",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The prototype will use a rechargable battery.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The case will be plastic and will be made in single-curve form.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "Five buttons are going to be used: one for channel selection, one for volume (both assisted by the scrollwheel), teletext, on-off and help button.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "These would be made of rubber in a colour different from that of the case.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided to remove the solar panel in order to keep the price point of the device close to the original goal.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Their functionality will be enriched by the use of a scrollwheel (going up or down the channel list, changing the volume, etc.).",
+    "Standard buttons like the ones for teletext shortcuts were considered superfluous.",
+    "An LCD screen will be providing functional information, and context tips when using the scrollwheel.",
+    "The revised prototype will probably be targeted to a younger one, or even across the population."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-BostonCC_04062022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Order for a hearing to discuss pest control in the City of Boston. On motion of Councilors Flynn and Breadon, Rule 12 was invoked to include Councilor...",
+      "statement": "Outcome not clear from the transcript: Order for a hearing to discuss pest control in the City of Boston. On motion of Councilors Flynn and Breadon, Rule 12 was invoked to include Councilor Murphy as co-sponsor. Referred to the Committee on City Services and Innovation Technology.",
+      "status": "unclear",
+      "ref": "BostonCC_04062022_2022-0467"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt Specifications No. ITB FS15-126 and authorize City Manager to execute a contract with FFBH Motors, LLC, dba Frontier Ford, of Santa...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

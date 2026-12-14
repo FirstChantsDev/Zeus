@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_03162015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Rezones 1410-1420 South Santa Fe Drive from E-CC-3 UO-1, UO-2 (Urban Edge, Commercial Corridor, 3 stories, Use Overlay allowing adult businesses and...",
+      "statement": "Outcome not clear from the transcript: Rezones 1410-1420 South Santa Fe Drive from E-CC-3 UO-1, UO-2 (Urban Edge, Commercial Corridor, 3 stories, Use Overlay allowing adult businesses and billboards) to I-A UO-1, UO-2 (Light Industrial, Use Overlay allowing adult businesses and billboards) in Council District 7. (NEIGHBORHOODS AND PLANNING) Rezones 1410-1420 South Santa Fe Drive from E-CC-3 UO-1, UO-2 (Urban Edge, Commercial Corridor, 3 stories, Use Overlay allowing adult businesses and billboards) to I-A UO-1, UO-2 (Light Industrial, Use Overlay allowing adult businesses and billboards) in Council District 7. A PUBLIC HEARING WILL BE HELD AT LEAST FOUR WEEKS AFTER PUBLICATION. The Committee approved filing this bill at its meeting on 2-4-15.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_03162015_15-0030"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to authorize City Manager to execute a Right-of-Entry Permit with the Long Beach Unified School District to rehabilitate the baseball field...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

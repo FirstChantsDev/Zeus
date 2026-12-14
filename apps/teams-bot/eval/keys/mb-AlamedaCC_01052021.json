@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_01052021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Public Hearing to Consider Adoption of a Resolution Adopting a Mitigated Negative Declaration and Mitigation Monitoring and Reporting Program to Rezone the...",
+      "statement": "Approved: Public Hearing to Consider Adoption of a Resolution Adopting a Mitigated Negative Declaration and Mitigation Monitoring and Reporting Program to Rezone the Property at 2350 Fifth Street from M-X, Mixed Use to R-4, Neighborhood Residential District to Facilitate Residential Use of the Property; and Introduction of Ordinance Amending the Zoning Map Designation for the Property at 2350 Fifth Street (APN 74-1356-23) from M-X, Mixed Use to R-4, Neighborhood Residential District to Facilitate Residential Use of the Property, as Recommended by the City Planning Board. (Planning, Building and Transportation 481005) [Continued from November 17, 2020]",
+      "status": "decided",
+      "ref": "AlamedaCC_01052021_2021-8445"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to authorize City Manager, or designee, to execute all necessary documents for a Termination and Release Agreement for the Lease with...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

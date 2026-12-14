@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_07202021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Mayor’s Nominations for Appointment to the Housing Authority Board of Commissioners and Public Art Commission.",
+      "statement": "Not approved in this meeting (continued to): Mayor’s Nominations for Appointment to the Housing Authority Board of Commissioners and Public Art Commission.",
+      "status": "not-agreed",
+      "ref": "AlamedaCC_07202021_2021-1128"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to authorize City Manager, or designee, to execute all documents necessary for a Second Amendment to Exclusive Negotiation Agreement No....",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

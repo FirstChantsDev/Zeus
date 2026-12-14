@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_02182020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Recommendation to: 1) Authorize the City Manager to Execute an Amendment to the Service Provider Agreement with Centro Legal de la Raza to Revise the Scope...",
+      "statement": "Outcome not clear from the transcript: Recommendation to: 1) Authorize the City Manager to Execute an Amendment to the Service Provider Agreement with Centro Legal de la Raza to Revise the Scope of Services, with No Change to the Compensation, for Legal Services to Lower-Income Tenant Households in Alameda; and 2) Accept Centro Legal de la Raza’s Annual Report Concerning Free Legal Services for Low Income Tenants in Alameda. (Community Development 266)",
+      "status": "unclear",
+      "ref": "AlamedaCC_02182020_2020-7686"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to authorize City Manager to amend Agreement No. 28344 with Waste Management, Inc., to provide residential recycling collection operations on...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

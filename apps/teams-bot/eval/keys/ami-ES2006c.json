@@ -1,0 +1,44 @@
+{
+  "meetingId": "ami-ES2006c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote control and its buttons will be made of rubber.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The case will be flat on top and curved on the bottom.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The remote will have push buttons outside, and an LCD and spinning wheel inside.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The remote will resemble a vegetable and be in bright vegetable colors.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will be black/yellow color and the shape of a banana.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "It will have voice recognition, use a simple battery, and contain an advanced chip.",
+    "It will have standard on/off, channel-changing, numerical, and volume buttons, with a menu on the screen."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

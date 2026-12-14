@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_02212017",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Consider Directing Staff to: 1) Identify All Accounts with Wells Fargo and Investments in Wells Fargo Securities; 2) Draft a Request for Proposal (RFP) for...",
+      "statement": "Outcome not clear from the transcript: Consider Directing Staff to: 1) Identify All Accounts with Wells Fargo and Investments in Wells Fargo Securities; 2) Draft a Request for Proposal (RFP) for Banking Services for the City of Alameda; and 3) Exclude Wells Fargo from the RFP process and Refrain from Making New Investments in Wells Fargo Securities for a Period of Three Years.  (Vice Mayor Vella and Councilmember Oddie)",
+      "status": "unclear",
+      "ref": "AlamedaCC_02212017_2017-3935"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt resolution ordering, proclaiming, calling, giving notice of and providing for the holding of a General Municipal Election to be held...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

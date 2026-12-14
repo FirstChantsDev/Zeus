@@ -1,0 +1,43 @@
+{
+  "meetingId": "ami-ES2005c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will feature a rubber or latex casing.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "Several shapes will be designed and shown to the public so that the most popular shape is chosen.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The remote will be yellow or partially yellow and have an organic shape.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The remote will feature speech recognition.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will come in several designs: two will have different fruit or vegetable shapes, one of which will feature speech recognition in lieu of a large number of buttons.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote will be powered by rechargeable batteries and come with a recharging stand."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

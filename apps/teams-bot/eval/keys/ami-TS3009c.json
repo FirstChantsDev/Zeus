@@ -1,0 +1,49 @@
+{
+  "meetingId": "ami-TS3009c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The push buttons are going to be made of rubber.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The chip needs to be an advanced one to be compatible with the LCD screen that is going to be incorporated in the design.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "Making changeable fascias can allow for the integration of this or future fashion trends in the device.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The team agreed to place the LCD at the bottom of the device, below the buttons.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "Despite disagreement regarding the position of the LCD (top or bottom), the screen was left at the bottom as it was in the prototype.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "TV settings will be included in menus there instead of having separate buttons for them.",
+    "They will implement speech recognition as well, because their target group like such gimmicks.",
+    "The case will be titanium with a plastic front with rounded buttons.",
+    "Parts of the front (like the bottom where the LCD is and the top corner where the logo is) will also be titanium.",
+    "The chip is going to be a standard one.",
+    "They will launch the product with various fronts to choose from including a couple of basic colours or fruit and vegetable themes to go with the current fashion.",
+    "The logo will be both at the front and the back of the remote; the company slogan will be engraved at the back."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

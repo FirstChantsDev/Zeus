@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-AlamedaCC_09152020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Final Passage of Ordinance Amending the Alameda Municipal Code by Amending Chapter XXVII (Development Fees) by Repealing Section 27-4 (Alameda Point...",
+      "statement": "Outcome not clear from the transcript: Final Passage of Ordinance Amending the Alameda Municipal Code by Amending Chapter XXVII (Development Fees) by Repealing Section 27-4 (Alameda Point Development Impact Fees) in Its Entirety. (Community Development)",
+      "status": "unclear",
+      "ref": "AlamedaCC_09152020_2020-8293"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Introduction of Ordinance Amending the Alameda Municipal Code by Amending Various Provisions of Article VIII (Sunshine Ordinance) of Chapter II...",
+      "statement": "Outcome not clear from the transcript: Introduction of Ordinance Amending the Alameda Municipal Code by Amending Various Provisions of Article VIII (Sunshine Ordinance) of Chapter II (Administration) Concerning Special Meetings, including the Setting and Noticing of Such and Other Meetings.  (City Attorney)",
+      "status": "unclear",
+      "ref": "AlamedaCC_09152020_2020-8269"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive the supporting documentation into the record, conclude the public hearing, and grant an Entertainment Permit with conditions for...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

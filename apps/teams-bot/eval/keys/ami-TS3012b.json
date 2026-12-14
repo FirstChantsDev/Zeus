@@ -1,0 +1,48 @@
+{
+  "meetingId": "ami-TS3012b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The target group will be people below 40.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will only be used for TV.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The company colours and slogan will have to be shown on the device.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "Buttons should be made bigger, with clearly defined functions and of durable materials to avoid fading of the symbols.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "Because the prototype was over budget, the team decided to take out the speech recognition from the design.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "It would be a good idea to integrate a mechanism for finding the remote control, when the user loses it.",
+    "A button that sticks on the TV could be pressed to make the lost remote beep, and perhaps also light up.",
+    "The remote is going to be a universal one.",
+    "Because symbols may fade, the additional covers could include those.",
+    "The remote will need to be different from those available in the market in terms of shape and colour.",
+    "The important buttons will be on top."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

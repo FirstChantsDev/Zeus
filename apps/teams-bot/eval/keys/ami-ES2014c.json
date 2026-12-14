@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-ES2014c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The group decided to use speech recognition but only for the locator function.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will feature push buttons instead of scroll buttons, and a kinetic power supply.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The remote will contain a simple chip.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The group decided to focus on a basic remote that will appeal to the widest market.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will be single-curved with a cherry design on top.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "They also decided to market the speech recognition component as a \"finder function\" so as not to confuse it with more advanced speech recognition components in other remote controls.",
+    "The group decided to make the standby button in the shape of an apple.",
+    "The remote will also feature a rubber case and rubber buttons, and a single-curved design.",
+    "The remote will feature the company logo, possibly in a sticker form."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

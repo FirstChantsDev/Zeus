@@ -53,3 +53,7 @@ calendar-token.json
 **/next-env.d.ts
 preview-shots/
 ledger/
+
+# Clarus test bench: downloaded meetings and run output (re-creatable, large)
+apps/teams-bot/eval/data/
+apps/teams-bot/eval/runs/

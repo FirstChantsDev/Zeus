@@ -1,0 +1,47 @@
+{
+  "meetingId": "ami-IS1009d",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote is a snail shape with bright colors, blue and yellow with multi-colored buttons.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "Compact in size.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "It includes a remote holder in the shape of a shell.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The case will be made of plastic and the buttons of soft rubber.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided to remove the solar panel in order to keep the price point of the device close to the original goal.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Its features will include an on/off button, two mute buttons, nine channel buttons, two buttons for increasing/decreasing the volume, two buttons for scrolling up/down channels, a menu button in the center which controls the color/sharpness/brightness of the picture, and a swapping button.",
+    "Channel buttons numbered, rest of the buttons have symbols indicating function.",
+    "Light emitting diode is flourescent green.",
+    "In their cost evaluation they got 8.20, not factoring in the voice recognition feature.",
+    "They decide to settle for the level of quality the remaining 4.30 euros will get them."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

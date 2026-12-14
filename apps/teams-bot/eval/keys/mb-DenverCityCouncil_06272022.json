@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_06272022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A resolution approving a proposed Contract between the City and County of Denver and Smith Environmental and Engineering, Inc. concerning providing...",
+      "statement": "Approved: A resolution approving a proposed Contract between the City and County of Denver and Smith Environmental and Engineering, Inc. concerning providing environmental engineering design services at Denver International Airport. Approves an on-call contract with Smith Environmental and Engineering, Inc. for $1 million and three (3) years, with two (2) one-year optional extensions, to provide environmental engineering design services at Denver International Airport in Council District 11 (202157834). The last regularly scheduled Council meeting within the 30-day review period is on 7-18-22. The Committee approved filing this item at its meeting on 6-15-22.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_06272022_22-0706"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: AN ORDINANCE relating to the City Light Department; authorizing the acceptance of the Statutory Warranty Deed for the “Hansen Property” in Skagit County,...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

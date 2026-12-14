@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_01302017",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance approving a First Amendment to the Service Plans between the City and County of Denver and DUS Metropolitan District No. 1, DUS...",
+      "statement": "Outcome not clear from the transcript: A bill for an ordinance approving a First Amendment to the Service Plans between the City and County of Denver and DUS Metropolitan District No. 1, DUS Metropolitan District No. 2, DUS Metropolitan District No. 3, DUS Metropolitan District No. 4 and DUS Metropolitan District No. 5. Approves the first amendments to the Service Plans for the Denver Union Station Metropolitan Districts No. 1, 2, 3, 4 & 5 in Council District 9 as discussed at the Finance & Governance Committee on 1-3-17 as part of the refinancing plan for Denver Union Station. The Committee approved filing this bill by consent on 1-10-17.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01302017_17-0019"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive and file the application of Simmzy’s, LLC, dba Simmzy’s, for a premise to premise and person to person transfer of an Alcoholic...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

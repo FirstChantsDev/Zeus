@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_03172015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Recommendation to Approve the Operating and Capital Budget Calendar for Fiscal Years 2015-16 and 2016-17. (City Manager 2110)",
+      "statement": "Approved: Recommendation to Approve the Operating and Capital Budget Calendar for Fiscal Years 2015-16 and 2016-17.  (City Manager 2110)",
+      "status": "decided",
+      "ref": "AlamedaCC_03172015_2015-1396"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to Increase appropriations in the General Fund in the City Manager Department (20) by $2,500, offset by the Third Council District one-time...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

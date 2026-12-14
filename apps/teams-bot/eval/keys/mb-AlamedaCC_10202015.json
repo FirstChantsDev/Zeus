@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_10202015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Introduction of an Ordinance Approving a Lease and Authorizing the City Manager to Execute Documents Necessary to Implement the Terms of a 10-Year Lease...",
+      "statement": "Outcome not clear from the transcript: Introduction of an Ordinance Approving a Lease and Authorizing the City Manager to Execute Documents Necessary to Implement the Terms of a 10-Year Lease with Matson Navigation Company, Inc., a Hawaii Corporation, for Building 167 Located at 1500 Ferry Point at Alameda Point.  (Base Reuse 819099)",
+      "status": "unclear",
+      "ref": "AlamedaCC_10202015_2015-2085"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to direct City Attorney to amend the City of Long Beach’s eviction moratorium ordinance on commercial and residential units to extend through...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

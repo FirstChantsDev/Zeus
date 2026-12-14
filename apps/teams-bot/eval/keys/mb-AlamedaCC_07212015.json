@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-AlamedaCC_07212015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Introduction of Ordinance Amending the Alameda Municipal Code by Deleting Section 25-2.4 Concerning the Accrual of Sick Leave By Certain Part Time...",
+      "statement": "Approved: Introduction of Ordinance Amending the Alameda Municipal Code by Deleting Section 25-2.4 Concerning the Accrual of Sick Leave By Certain Part Time Employees.  (Human Resources 2512)",
+      "status": "decided",
+      "ref": "AlamedaCC_07212015_2015-1800"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Summary Title: Several actions for the Master Plan for the Del Monte Warehouse Project, which was approved in December 2014, including subdividing the...",
+      "statement": "Approved: Summary Title: Several actions for the Master Plan for the Del Monte Warehouse Project, which was approved in December 2014, including subdividing the property, authorizing an agreement to transfer certain City owned land to the Housing Authority and outlining the requirement to develop affordable housing units. Conduct a Public Hearing and Approve: a) Adoption of Resolution Approving PLN15-0165 - a Seven-Lot Tentative Subdivision Map at 1501 Buena Vista Avenue to Implement the 2014 Del Monte Master Plan; b) Introduction of Ordinance Authorizing the Purchase Option Agreement Between the City of Alameda and the Alameda Housing Authority and Authorizing the Interim City Manager to Execute All Necessary Documents [Requires Four Affirmative Votes], which Transfers 0.47 Acres of City-Owned Real Property Identified as Assessor’s Parcel Numbers 079-0383-001 and -002 Located at the Northeast Corner of the Intersection of Buena Vista Avenue and Sherman Street From the City of Alameda to the Alameda Housing Authority For the Construction of a 31-Unit Affordable Senior Housing Developmen",
+      "status": "decided",
+      "ref": "AlamedaCC_07212015_2015-1863"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the public hearing, and adopt resolution amending the Master Fee and Charges...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

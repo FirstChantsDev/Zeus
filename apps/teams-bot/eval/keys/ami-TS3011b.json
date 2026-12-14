@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-TS3011b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "LED's can be used to light up the remote.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "Using them sparsely, as in mobile phones, could bring down the cost.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "It would be a good idea to integrate a mechanism for finding the remote control, when the user loses it.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The latter would be preferable to implementing a backlight into the remote.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The idea to include a solar cell as a power source had to be abandoned, due to the escalated costs.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "A single, large, round button can be used for both volume and channel selection by using the four separate quadrants.",
+    "Another button to switch between two channels could also be implemented.",
+    "The remote will also include volume and program selection, and speech recognition.",
+    "A recharging cradle can be added to compensate for the extra energy consumption."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-AlamedaCC_10152019",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Recommendation to Accept $1,600,786.50 Grant EMW-2018-FH-00229 from the Staffing for Adequate Fire and Emergency Response (SAFER) Program; and Adoption of...",
+      "statement": "Outcome not clear from the transcript: Recommendation to Accept $1,600,786.50 Grant EMW-2018-FH-00229 from the Staffing for Adequate Fire and Emergency Response (SAFER) Program; and Adoption of Resolution Amending the Fiscal Year 2019-20 Fire Grants Fund Revenue and Expenditures Budget by $2,595,870, Each, and the General Fund Expenditures Budget by $995,084 to Allocate the Required Matching Funds mandated by the SAFER Grant Program. (Fire 220)",
+      "status": "unclear",
+      "ref": "AlamedaCC_10152019_2019-7331"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Adoption of Resolutions Appointing Warren DeSouza and Gia Schneider as Members of the Mayor’s Economic Development Advisory Panel.",
+      "statement": "Outcome not clear from the transcript: Adoption of Resolutions Appointing Warren DeSouza and Gia Schneider as Members of the Mayor’s Economic Development Advisory Panel.",
+      "status": "unclear",
+      "ref": "AlamedaCC_10152019_2019-7336"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt resolution authorizing City Manager to execute a Master Agreement with Open Counter Enterprises, Inc., of Santa Cruz, CA, for...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}
