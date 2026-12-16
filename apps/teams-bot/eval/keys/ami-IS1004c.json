@@ -1,0 +1,29 @@
+{
+  "meetingId": "ami-IS1004c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "Thus far, LCD and ASR have been ruled out.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will have a base station, a button on the base station to press, 2 scroll wheels for the channels and volume, a turbo button (possibly underneath the device), and an on/off button for the TV.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "It will be shaped like a banana, with an base station resembling a banana leaf for it to sit on.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

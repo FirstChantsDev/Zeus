@@ -1,0 +1,44 @@
+{
+  "meetingId": "ami-TS3011c",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "Changeable covers for the remote control can link the product to current fashion trends, but also trends followed by other age groups.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "A scroll wheel will be included in the design.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "A regular chip will be needed for this.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "A single-curved rubber casing can also be used.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The idea to include a solar cell as a power source had to be abandoned, due to the escalated costs.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "LCD is not going to be implemented.",
+    "The preferred energy source was a combination of batteries and solar cells."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

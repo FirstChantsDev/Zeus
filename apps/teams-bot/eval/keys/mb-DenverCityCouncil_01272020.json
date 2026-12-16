@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_01272020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A resolution approving a proposed Amendatory Agreement between the City and County of Denver and Mental Health Center of Denver for operation of the Denver...",
+      "statement": "Outcome not clear from the transcript: A resolution approving a proposed Amendatory Agreement between the City and County of Denver and Mental Health Center of Denver for operation of the Denver Crisis Intervention Response Unit. Amends a contract with Mental Health Center of Denver by adding $700,000 for a new total of $1,700,000 and one year for a new end date of 12-31-20 for operation of the Crisis Intervention Response Unit, known as the co-responder program, which pairs a mental health clinician with a police officer to respond to calls involving individuals with suspected mental health needs (ENVHL - 201952894-01). The last regularly scheduled Council meeting within the 30-day review period is on 2-18-20. The Committee approved filing this item at its meeting on 12-18-19.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01272020_19-1375"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the public hearing, and adopt resolution continuing the Zaferia Parking and...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

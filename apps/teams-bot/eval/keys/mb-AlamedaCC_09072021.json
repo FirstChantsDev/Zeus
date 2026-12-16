@@ -1,0 +1,47 @@
+{
+  "meetingId": "mb-AlamedaCC_09072021",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Introduction of Ordinance Authorizing the City Manager to Execute a Second Amendment to the Lease with Dreyfuss Capital Partners, a California Limited...",
+      "statement": "Outcome not clear from the transcript: Introduction of Ordinance Authorizing the City Manager to Execute a Second Amendment to the Lease with Dreyfuss Capital Partners, a California Limited Liability Company to Extend the Term for Five Years for Building 29, Located at 1701 Monarch Street, at Alameda Point.  (Community Development 29061822) [Not heard on July 20, 2021]",
+      "status": "unclear",
+      "ref": "AlamedaCC_09072021_2021-1099"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Public Hearing to Consider a Call for Review of the Planning Board’s Final Decisions at the July 26, 2021 Meeting to Approve (1) Design Review Application...",
+      "statement": "Approved: Public Hearing to Consider a Call for Review of the Planning Board’s Final Decisions at the July 26, 2021 Meeting to Approve (1) Design Review Application No. PLN21-0077 for an Approximately 29,810-square-foot Medical Respite Facility at 1245 McKay Avenue and (2) Draft Meeting Minutes from the June 14, 2021 Planning Board Meeting; and Adoption of Resolution Approving Design Review Application No. PLN21-0077 to Allow the Construction of an Approximately 29,810-Square-Foot Medical Respite Facility at 1245 McKay Avenue. (Planning, Building and Transportation 20962710)",
+      "status": "decided",
+      "ref": "AlamedaCC_09072021_2021-1236"
+    },
+    {
+      "id": "d3",
+      "topic": "Council decision on: Recommendation to Authorize the City Manager to Execute a Six-Year Agreement with Eden Information & Referral, Inc. for an Amount Not to Exceed $700,000 to...",
+      "statement": "Outcome not clear from the transcript: Recommendation to Authorize the City Manager to Execute a Six-Year Agreement with Eden Information & Referral, Inc. for an Amount Not to Exceed $700,000 to Provide a Transportation Network Company (TNC) Concierge Service as Part of the City’s Paratransit Program. (Planning, Building and Transportation 20941741)",
+      "status": "unclear",
+      "ref": "AlamedaCC_09072021_2021-1070"
+    },
+    {
+      "id": "d4",
+      "topic": "Council decision on: Recommendation to Implement Water Conservation Measures in Response to Drought and Provide Direction on Further City of Alameda Water Reduction Efforts....",
+      "statement": "Outcome not clear from the transcript: Recommendation to Implement Water Conservation Measures in Response to Drought and Provide Direction on Further City of Alameda Water Reduction Efforts. (Public Works 31041500)",
+      "status": "unclear",
+      "ref": "AlamedaCC_09072021_2021-1227"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to declare ordinance amending the Long Beach Municipal Code by adding Section 16.52.2210 relating to the nomination of the property located...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Recommendation to Authorize the City Manager to Execute a First Amendment with Akerman LLP, Similar in Form to Exhibit 1 Attached, for Federal Legislative Services for a Term of 13 Months with Two One-Year Options to Extend, and Compensation for the First Amendment Not to Exceed $97,500 and Total Four-Year Compensation Not to Exceed $367,500; and To Execute a First Amendment with Clear Advocacy, LLC, Similar in Form to Exhibit 2 Attached, for State Legislative Services for a Term of 12 Months with Two One-Year Options to Extend, and Compensation for the First Amendment Not to Exceed $90,000 and Total Four-Year Compensation Not to Exceed $322,500 (City Manager 10021030)"
+  ],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

@@ -1,0 +1,43 @@
+{
+  "meetingId": "ami-ES2009b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The group decided to use plastic as their casing material instead of metal.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The marketing will be focused towards the youth market.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The group decided to keep the touch screen interface, and to keep the main interface simple.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The remote will have a locating device that operates either through voice recognition or through paging.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided to remove the solar panel in order to keep the price point of the device close to the original goal.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The company logo will appear in a brief flash in the boot-up screen of the device."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

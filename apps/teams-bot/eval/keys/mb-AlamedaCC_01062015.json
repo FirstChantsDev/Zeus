@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_01062015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Recommendation to Authorize the City Manager, or His Designee to Negotiate and Execute a Ten Year “Agreement for Temporary Assignment of Vehicular...",
+      "statement": "Approved: Recommendation to Authorize the City Manager, or His Designee to Negotiate and Execute a Ten Year “Agreement for Temporary Assignment of Vehicular Equipment” with the State of California Office of Emergency Services for a Type 1 Fire Engine to be Utilized for Statewide Mutual Aid Response. (Fire 3200)",
+      "status": "decided",
+      "ref": "AlamedaCC_01062015_2015-1142"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Adopt resolution consenting to inclusion of certain properties within the jurisdiction in the California HERO Program to finance distributed generation...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

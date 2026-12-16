@@ -1,0 +1,53 @@
+{
+  "meetingId": "ami-TS3005b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The team will not pay any attention to teletext.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will only be used for televisions.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The product needs to reach a new market with customers under forty.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The corporate image must be recognizable in the product.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote uses a conventional battery.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote will have buttons within the LCD display for power, volume selection, channel selection, digits from zero to nine, mute, a menu for teletext, a battery indicator, to access double digits, screen settings, channel settings, and audio settings.",
+    "The remote will feature an LCD screen.",
+    "The LCD screen will have a separate menu for teletext.",
+    "The remote will shut down when the television shuts down.",
+    "The remote will go into standby when idle.",
+    "The LCD screen will have a low battery indicator.",
+    "The remote will have a rechargeable battery which comes with a charger.",
+    "The remote will be capable of speech recognition if there is enough money left in the team's budget.",
+    "The remote will allow users to have the possibility to enlarge the buttons.",
+    "The remote will have a general menu with the most used functions.",
+    "The remote will be button-less."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

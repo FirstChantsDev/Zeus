@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-TS3006b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will have an LCD screen and speech recognition.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The advanced functions such as audio settings, contrast and channel programming will be accessed through the screen.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The target group will be aged 16-40.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "A teletext option will not be included.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will be single-curved.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote will be for TV only.",
+    "The remote will feature the corporate logo and colour.",
+    "The screen and microphone will be at the top of the remote.",
+    "There will be LEDs under the buttons so that buttons in use will light up."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

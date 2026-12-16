@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-ES2010b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will feature a smart processor chip to accomodate all of the remote's functions.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will feature an extra lightbulb that will light up when the remote is communicating with the television.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The interface will contain larger buttons.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The device will be marketed to all age groups, and made simple for those with less technical skills.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided that the prototype and the final production cost satisfied enough of their initial criteria to able to continue with the project.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote will feature mainly basic functions, such as channel changing and volume adjustments, so that the interface will have less buttons.",
+    "There will be no buttons for controlling a VCR or other device; the interface will feature only channel and volume up/down buttons, a number pad, and a menu button to access the menu functions on a television.",
+    "The remote will include the company color and logo in its design.",
+    "The group will consider including speech recognition and a locator function in the functional design."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

@@ -1,0 +1,46 @@
+{
+  "meetingId": "ami-ES2002b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The team will not work with teletext.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The remote will only control televisions.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The corporate color and design must be incorporated into the design of the remote.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The remote will have buttons for the following functions: on and off, channel up and down, volume up and down, and entering channel numbers.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The remote will not contain a kinetic battery.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote has to look good and be easy to use.",
+    "The target demographic is people aged fifteen to thirty five.",
+    "The remote will use an infra-red sensor.",
+    "The remote will use regular batteries."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

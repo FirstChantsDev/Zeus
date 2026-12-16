@@ -14,7 +14,14 @@
     "lint": "turbo lint",
     "clean": "rm -rf node_modules logs .turbo **/*/node_modules **/*/logs **/*/dist **/*/.next **/*/.turbo",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "dev:teams-bot": "turbo run dev --filter=teams-bot"
+    "dev:teams-bot": "turbo run dev --filter=teams-bot",
+    "eval:load:ami": "node -r tsx/cjs apps/teams-bot/eval/load-ami.ts",
+    "eval:load:meetingbank": "node -r tsx/cjs apps/teams-bot/eval/load-meetingbank.ts",
+    "eval:draft": "node -r tsx/cjs apps/teams-bot/eval/draft-key.ts",
+    "eval:review": "node -r tsx/cjs apps/teams-bot/eval/review-server.ts",
+    "eval:import": "node -r tsx/cjs apps/teams-bot/eval/import-own.ts",
+    "eval:run": "node -r tsx/cjs apps/teams-bot/eval/run.ts",
+    "eval:selftest": "node -r tsx/cjs apps/teams-bot/eval/selftest.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.54.2",

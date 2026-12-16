@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-DenverCityCouncil_07182022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for 1170 North Holly Street in Montclair. Approves a map amendment to rezone property from...",
+      "statement": "Outcome not clear from the transcript: A bill for an ordinance changing the zoning classification for 1170 North Holly Street in Montclair. Approves a map amendment to rezone property from E-SU-Dx to E-SU-D1x, located at 1170 North Holly Street in Council District 5. The Committee approved filing this item at its meeting on 5-24-22.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_07182022_22-0585"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: A resolution authorizing and approving the expenditure and payment from the appropriation account designated “liability claims,” the sum of Forty Thousand...",
+      "statement": "Approved: A resolution authorizing and approving the expenditure and payment from the appropriation account designated “liability claims,” the sum of Forty Thousand Dollars ($40,000.00) made payable to Condit Csajaghy LLC COLTAF Account, in full payment and satisfaction of any and all claims related to the civil action captioned Edward Lee Hicks v. City and County of Denver, Denver Health And Hospital Authority, Jerome Gonzales, Gabriel Griego, and Frank Rolando which was filed in the United States District Court for the District of Colorado, Case No. 1:17-cv-03001-DDD-KLM. Settles a claim involving the Denver Sheriff Department. This item was approved for filing at the Mayor-Council meeting on 7-12-22.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_07182022_22-0842"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: A RESOLUTION requesting Congress to allocate funding to adequately address the maintenance needs of the National Park System.",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

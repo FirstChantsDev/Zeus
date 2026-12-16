@@ -1,0 +1,45 @@
+{
+  "meetingId": "mb-BostonCC_06292022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: On the message and order, referred on June 8, 2022, Docket #0708, authorizing the City of Boston, acting through the Mayor’s Office of Housing, to apply...",
+      "statement": "Approved: On the message and order, referred on June 8, 2022, Docket #0708, authorizing the City of Boston, acting through the Mayor’s Office of Housing, to apply for, accept and expend the amount of Twenty One Million Five Hundred Ninety Seven Thousand Seven Hundred Ninety Seven Dollars ($21,597,797.00) provided under the HOME Investment Partnerships Program-American Rescue Plan (HOME-ARP) Act of 2021 from the United States Department of Housing and Urban Development. The purpose of the HOME-ARP funds is to provide housing to individuals, to households who are homeless, at risk of homelessness and other vulnerable populations in the City of Boston, the committee submitted a report recommending the order ought to pass. The report was accepted; the order was passed.",
+      "status": "decided",
+      "ref": "BostonCC_06292022_2022-0708"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Communication was received from Council President Ed Flynn calling for the election of City Clerk for the City of Boston on June 29, 2022, and ending on...",
+      "statement": "Outcome not clear from the transcript: Communication was received from Council President Ed Flynn calling for the election of City Clerk for the City of Boston on June 29, 2022, and ending on February 3, 2025. President Flynn nominates Alex Geourntas. Councilor Flaherty moved to second. Motion Prevailed. On motion of President Flynn, a roll was called with the following result. For Alex Geourntas- Councilors Arroyo, Baker, Bok, Breadon, Coletta, Fernandes Anderson, Flaherty, Flynn, Lara, Louijeune, Mejia, Murphy and Worrell -13. Alex Geourntas, having received thirteen unanimous votes, was declared elected City Clerk for a three year term ending on February 3, 2025.",
+      "status": "unclear",
+      "ref": "BostonCC_06292022_2022-0804"
+    },
+    {
+      "id": "d3",
+      "topic": "Council decision on: Resolution recognizing July 5th As Dia Di Kabuverdianus Na Boston aka \"Boston Cabo Verdean's Day\". On motion of Councilor Fernandes Anderson, Rule 12 was...",
+      "statement": "Approved: Resolution recognizing July 5th As Dia Di Kabuverdianus Na Boston aka \"Boston Cabo Verdean's Day\". On motion of Councilor Fernandes Anderson, Rule 12 was invoked to include Councilors Worrell and Baker as co-sponsors. On motion of Councilors Fernandes Anderson, Worrell and Baker, the rules were suspended; the resolution was adopted.",
+      "status": "decided",
+      "ref": "BostonCC_06292022_2022-0816"
+    },
+    {
+      "id": "d4",
+      "topic": "Council decision on: Councilor Flynn for Councilor Murphy offered the following: Order for the appointment of temporary employees Ryan Clark and Joseph Gaffney in City Council,...",
+      "statement": "Outcome not clear from the transcript: Councilor Flynn for Councilor Murphy offered the following: Order for the appointment of temporary employees Ryan Clark and Joseph Gaffney in City Council, effective July 2, 2022.",
+      "status": "unclear",
+      "ref": "BostonCC_06292022_2022-0830"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive and file a report on the development of a comprehensive sign program, including City gateway signage, wayfinding signage, and...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

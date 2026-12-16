@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-AlamedaCC_12012015",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Public Hearing to Consider Adoption of Resolution Upholding the Planning Board Decision to Approve Design Review and Use Permit Application PLN15-0198 for...",
+      "statement": "Approved: Public Hearing to Consider Adoption of Resolution Upholding the Planning Board Decision to Approve Design Review and Use Permit Application PLN15-0198 for the Construction of a Five-Building Mixed Use Development Constructed with Shipping Containers with Ground Floor Offices and Outdoor Seating at 1926 Park Street. (Community Development 481005)",
+      "status": "decided",
+      "ref": "AlamedaCC_12012015_2015-2311"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt resolution authorizing City Manager, or designee, to execute a contract with Fulgent Genetics, of Temple City, CA, for providing...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

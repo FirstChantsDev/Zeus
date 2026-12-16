@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_08032020",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance increasing the sales and use tax by a rate of 0.25 percent and dedicating the revenue derived from the tax rate increase to fund...",
+      "statement": "Approved: A bill for an ordinance increasing the sales and use tax by a rate of 0.25 percent and dedicating the revenue derived from the tax rate increase to fund efforts to eliminate green house gases and air pollution, and to adapt to climate change, subject to the approval of the voters at a special municipal election to be conducted in coordination with the state general election on November 3, 2020. Increases the sales and use tax by a rate of 0.25 percent and dedicating the revenue derived from the tax rate increase to fund efforts to reduce carbon pollution and adapt to climate change, subject to the approval of the voters at a special municipal election to be conducted in coordination with the state general election on November 3, 2020. The Committee approved filing this item at its meeting on 7-15-20.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_08032020_20-0684"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: AN ORDINANCE relating to grant funds from non-City sources; authorizing the Director of Transportation to accept specified grants and execute related...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

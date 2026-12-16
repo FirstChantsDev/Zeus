@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-DenverCityCouncil_04182022",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance designating 3435 Albion Street as a structure for preservation. Approves an individual Denver landmark designation for property...",
+      "statement": "Approved: A bill for an ordinance designating 3435 Albion Street as a structure for preservation. Approves an individual Denver landmark designation for property located at 3435 Albion Street in Council District 8. The Committee approved filing this item at its meeting on 3-29-22.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_04182022_22-0344"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for 4116 Decatur Street in Sunnyside. Approves a map amendment to rezone property from U-SU-C1 to...",
+      "statement": "Approved: A bill for an ordinance changing the zoning classification for 4116 Decatur Street in Sunnyside. Approves a map amendment to rezone property from U-SU-C1 to U-SU-B1 (allows for an accessory dwelling unit), located at 4116 North Decatur Street in Council District 1. The Committee approved filing this item at its meeting on 2-15-22.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_04182022_22-0168"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the public hearing; Adopt resolution certifying the revised Program...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

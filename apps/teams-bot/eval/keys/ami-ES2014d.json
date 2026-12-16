@@ -1,0 +1,48 @@
+{
+  "meetingId": "ami-ES2014d",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will be single-curved with a cherry design on top.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The case will be made of plastic.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The buttons will be made of rubber mostly in a light blue colour.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "However, volume and channel buttons will be different from the rest.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided to remove the solar panel in order to keep the price point of the device close to the original goal.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "Volume buttons will be lemon-shaped and coloured.",
+    "A slide-out panel with extra buttons for less-used functions is included.",
+    "The buttons in this panel will all be in the standard blue colour.",
+    "A simple chip is going to support the electronics of the device.",
+    "A sample sensor was included to add speech recognition.",
+    "The remote is going to be powered by kinetic energy."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

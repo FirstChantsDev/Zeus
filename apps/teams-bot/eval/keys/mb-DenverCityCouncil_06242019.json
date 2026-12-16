@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_06242019",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for 1901 S. Navajo Street and 1900 S. Osage Street in College View - South Platte. Approves an...",
+      "statement": "Approved: A bill for an ordinance changing the zoning classification for 1901 S. Navajo Street and 1900 S. Osage Street in College View - South Platte. Approves an official map amendment to rezone properties from I-MX-3 to I-MX-5, (increases the height limit from 3 to 5 stories) for properties located at 1901 South Navajo Street and 1900 South Osage Street in Council District 7. The Committee approved filing this item at its meeting on 5-7-19.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_06242019_19-0406"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: A RESOLUTION sponsoring the King County Regional Homelessness Authority’s application for membership to the Association of Washington Cities Risk Management...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

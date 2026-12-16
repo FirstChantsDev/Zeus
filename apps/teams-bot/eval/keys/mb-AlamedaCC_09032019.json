@@ -1,0 +1,31 @@
+{
+  "meetingId": "mb-AlamedaCC_09032019",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: Recommendation to Authorize the City Manager, or His Designee, to Execute Service Provider Agreement in the Amount of $24,970 with Shah Kawasaki Architects,...",
+      "statement": "Approved: Recommendation to Authorize the City Manager, or His Designee, to Execute Service Provider Agreement in the Amount of $24,970 with Shah Kawasaki Architects, Inc. for the Feasibility Study of Fire Station 5 New Site Construction Cost. (Fire 3205)",
+      "status": "decided",
+      "ref": "AlamedaCC_09032019_2019-7175"
+    },
+    {
+      "id": "d2",
+      "topic": "Council decision on: Recommendation to Approve Adding a Prosecution Unit to the City Attorney’s Office and to Provide for Facilities Upgrades to Accommodate New Staffing;...",
+      "statement": "Approved: Recommendation to Approve Adding a Prosecution Unit to the City Attorney’s Office and to Provide for Facilities Upgrades to Accommodate New Staffing; Adoption of Resolution Approving Workforce Changes in the City Attorney’s Office to Add Two Positions: Assistant City Attorney and Paralegal, and Upgrade an Administrative Services Coordinator Position to Management Analyst; Adoption of Resolution Amending the Fiscal Year 2019-20 General Fund Operating Budget by Increasing City Attorney’s Office Appropriations by $172,000; Authorize the City Attorney to Enter into Any Agreements Necessary with the Alameda County Superior Court and Alameda County District Attorney’s Office to Effectuate the Implementation of the Program; and Provide Direction on Whether the City Attorney’s Office Should Work with the Charter Revision Subcommittee on a Potential Charter Amendment Authorizing Prosecution of State Law Misdemeanors. (Human Resources 2510)",
+      "status": "decided",
+      "ref": "AlamedaCC_09032019_2019-7159"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive and file a presentation from the National League of Cities regarding the Cities for Racial Equity and Racial Healing Technical...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

@@ -7,7 +7,14 @@
     "start": "node dist/index.js",
     "build": "tsc",
     "dev": "ts-node src/index.ts",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "eval:load:ami": "node -r tsx/cjs eval/load-ami.ts",
+    "eval:load:meetingbank": "node -r tsx/cjs eval/load-meetingbank.ts",
+    "eval:draft": "node -r tsx/cjs eval/draft-key.ts",
+    "eval:review": "node -r tsx/cjs eval/review-server.ts",
+    "eval:import": "node -r tsx/cjs eval/import-own.ts",
+    "eval:run": "node -r tsx/cjs eval/run.ts",
+    "eval:selftest": "node -r tsx/cjs eval/selftest.ts"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_02112019",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance changing the zoning classification for 1709 & 1717 Washington Street in North Capitol Hill. Approves an official map amendment to...",
+      "statement": "Approved: A bill for an ordinance changing the zoning classification for 1709 & 1717 Washington Street in North Capitol Hill. Approves an official map amendment to rezone property from G-RO-5 to C-MS-5 (general urban, residential-office to urban center, main-street), located at 1709 & 1717 Washington Street in Council District 10. The Committee approved filing this item at its meeting on 12-11-18.",
+      "status": "decided",
+      "ref": "DenverCityCouncil_02112019_18-1477"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to receive supporting documentation into the record, conclude the hearing, adopt resolution continuing the Bixby Knolls Parking and Business...",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

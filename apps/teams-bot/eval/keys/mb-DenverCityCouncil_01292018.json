@@ -1,0 +1,24 @@
+{
+  "meetingId": "mb-DenverCityCouncil_01292018",
+  "source": "meetingbank",
+  "reviewed": false,
+  "draftedBy": "load-meetingbank: topics from the motion summaries; statuses guessed from the closing words of each item",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "Council decision on: A bill for an ordinance approving a proposed Purchase and Sale Agreement between the City and County of Denver and Raiatea, LLP for the sale of property...",
+      "statement": "Outcome not clear from the transcript: A bill for an ordinance approving a proposed Purchase and Sale Agreement between the City and County of Denver and Raiatea, LLP for the sale of property located at approximately 8101 East 40th Avenue and Ulster Street. Approves a purchase and sale agreement with Raiatea, LLP for $10,000 for the sale of approximately 11,970 square feet of surplus City-owned vacant land located at approximately 8101 East 40th Avenue and Ulster Street in Council District 9 (FINAN-201737898-00). The last regularly scheduled Council meeting within the 30-day review period is on 2-20-18. The Committee approved filing this bill by consent on 1-16-18.",
+      "status": "unclear",
+      "ref": "DenverCityCouncil_01292018_18-0009"
+    },
+    {
+      "id": "x1",
+      "topic": "Council decision on: Recommendation to adopt resolution approving the Proposed Fiscal Year 2016 Harbor Department Salary Resolution No. HD-2822.",
+      "statement": "Not discussed in this meeting",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [],
+  "notes": "Check every status against the end of its agenda item. \"unclear\" means the closing words did not say."
+}

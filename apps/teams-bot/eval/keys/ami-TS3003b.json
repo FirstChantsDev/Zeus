@@ -1,0 +1,49 @@
+{
+  "meetingId": "ami-TS3003b",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will only be used for televisions.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "The user target group consists of adults age sixty to eighty.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The corporate image must be visible in the design of the remote.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "The team will implement teletext in their design if it does not cost too much.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The prototype will use a rechargable battery.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote will only have a few buttons.",
+    "The remote will have a docking station.",
+    "The remote will have an audio signal to allow users to locate it when misplaced-the team will focus on creating a remote for elderly people.",
+    "The remote will feature a small LCD screen.",
+    "The remote will be fancy.",
+    "The remote will be easy to learn.",
+    "The remote will be made to accommodate different languages."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}

@@ -1,0 +1,47 @@
+{
+  "meetingId": "ami-ES2008d",
+  "source": "ami",
+  "reviewed": false,
+  "draftedBy": "load-ami: decisions from the AMI human summary; decoy from another meeting",
+  "decisions": [
+    {
+      "id": "d1",
+      "topic": "",
+      "statement": "The remote will resemble the potato prototype.",
+      "status": "decided"
+    },
+    {
+      "id": "d2",
+      "topic": "",
+      "statement": "There will be no feature to help find the remote when it is misplaced; instead the remote will be in a bright color to address this issue.",
+      "status": "decided"
+    },
+    {
+      "id": "d3",
+      "topic": "",
+      "statement": "The corporate logo will be on the remote.",
+      "status": "decided"
+    },
+    {
+      "id": "d4",
+      "topic": "",
+      "statement": "One of the color concepts for the remote will contain the corporate colors.",
+      "status": "decided"
+    },
+    {
+      "id": "x1",
+      "topic": "",
+      "statement": "The group decided that the prototype and the final production cost satisfied enough of their initial criteria to able to continue with the project.",
+      "status": "not-agreed",
+      "decoy": true
+    }
+  ],
+  "unbriefed": [
+    "The remote will have six buttons.",
+    "The buttons will all be one color.",
+    "The case will be single curve.",
+    "The case will be made of rubber.",
+    "The case will have a special color."
+  ],
+  "notes": "AMI summaries record decisions only, so every real decision starts as \"decided\". When reviewing, change any that the transcript shows were conditional or needed approval."
+}
