@@ -33,6 +33,7 @@ import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 import { asksForCanvas, asksToReadDocument, asksAboutDocument, readNewestDocument, documentContext, answerFromDocument, readCanvasThings, boardEdits, canvasRefusal, type CallDocument, type CallTool } from './connectors/orvaly/workspace';
 import { resultText } from './connectors/orvaly/parse';
+import { scorecard, scorecardText } from './lib/Scorecard';
 import { asksForFollowUps, wrapsUp, readFollowUpReply, cancelsSend, notSendableWhy, offerText, aboutNextMeeting, sameFollowUp } from './connectors/orvaly/followupTalk';
 import { deliverAction, followUpWhen, SEND_HOLD_MS } from './lib/FollowUps';
 
@@ -175,7 +176,25 @@ const main = async () => {
                 // Phase 18 M3: file this meeting's decisions in the company
                 // ledger (one more API call for crisp wording; without a key
                 // the plain wording is written instead).
+                // Clarus's own scorecard for this call, kept on the record.
                 if (savedPath) {
+                    try {
+                        const saved = JSON.parse(fs.readFileSync(savedPath, 'utf8'));
+                        saved.scorecard = scorecard(saved);
+                        fs.writeFileSync(savedPath, JSON.stringify(saved, null, 2));
+                        console.log(`\nSCORECARD >>>\n${scorecardText(saved.scorecard)}\n`);
+                    } catch (error) {
+                        console.error('Could not write the scorecard:', error);
+                    }
+                }
+                // A call Clarus never got into decided nothing: keep it out of
+                // the ledger (16 Dec: three failed joins filed 12 "not agreed").
+                let neverJoined = false;
+                try {
+                    if (savedPath) neverJoined = !(JSON.parse(fs.readFileSync(savedPath, 'utf8')).events ?? []).some((e: { type: string }) => e.type === 'meeting-joined');
+                } catch { /* unreadable: file it as before */ }
+                if (savedPath && neverJoined) console.log('LEDGER >>> skipped: Clarus never joined this call');
+                if (savedPath && !neverJoined) {
                     try {
                         const saved = JSON.parse(fs.readFileSync(savedPath, 'utf8'));
                         const result = await Ledger.writeFromRecord(saved, path.basename(savedPath), { apiKey: apiKey ?? '' });
@@ -535,6 +554,7 @@ const main = async () => {
     // straight to the client, whose single queue keeps everything in order.
     const postToCall = (text: string, replyTo?: string, urgent = true) => {
         if (!chat) return;
+        record.log('reply-posted', text.slice(0, 200), { replyTo: replyTo ?? null });
         const sent = orvaly && urgent
             ? orvaly.answer(text, REPLY_THREADED ? replyTo : undefined)
             : chat.sendMessage(text);
@@ -965,13 +985,14 @@ const main = async () => {
     // over (onAddressed calls dropSpoken). Either way the request is acted
     // on once, with the whole sentence.
     const SPOKEN_WAIT_MS = Number(process.env.ORVALY_SPOKEN_WAIT_MS ?? 7000);
-    let pendingSpoken: { speaker: string, parts: string[], timer: ReturnType<typeof setTimeout> } | null = null;
+    let pendingSpoken: { speaker: string, parts: string[], timer: ReturnType<typeof setTimeout>, startedAt: number } | null = null;
     const flushSpoken = () => {
         if (!pendingSpoken) return;
-        const { speaker, parts, timer } = pendingSpoken;
+        const { speaker, parts, timer, startedAt } = pendingSpoken;
         pendingSpoken = null;
         clearTimeout(timer);
         const text = parts.join(' ');
+        record.log('request-heard', `${speaker}: ${text}`.slice(0, 300), { speaker, text, via: 'spoken', askedAt: new Date(startedAt).toISOString() });
         if (handleRequest(text, speaker)) return;
         if (isRecapRequest(text, CALL_NAME)) postRecap(speaker, text);
         // Named Clarus but asked for nothing ("Clarus joins with its own
@@ -1039,7 +1060,7 @@ const main = async () => {
                 if (pendingSpoken) flushSpoken(); // someone else spoke: that request is over
                 if (namesAgent(line.text, CALL_NAME) || isRecapRequest(line.text, CALL_NAME)) {
                     flushStatement(); // a request starts: any half-said statement is over
-                    pendingSpoken = { speaker: line.speaker, parts: [line.text], timer: setTimeout(flushSpoken, SPOKEN_WAIT_MS) };
+                    pendingSpoken = { speaker: line.speaker, parts: [line.text], timer: setTimeout(flushSpoken, SPOKEN_WAIT_MS), startedAt: Date.now() };
                 } else {
                     gatherStatement(line);
                 }
@@ -1119,6 +1140,11 @@ const main = async () => {
                 console.log('ORVALY >>> waiting in the lobby - admit Clarus from the call.');
             } catch (error) {
                 console.error('\n>>> PROBLEM: could not take a seat in the Orvaly call. <<<\n', error instanceof Error ? error.message : error);
+                // 16 Dec: Orvaly's new "Bring my agent" links (…#place=XXXX-XXXX) were
+                // refused for Clarus but accepted by Claude's own Orvaly connector.
+                if (/place_code_not_found|call_not_found/.test(String(error instanceof Error ? error.message : error))) {
+                    console.error('>>> Orvaly did not accept that code for Clarus. Press Bring my agent for a fresh code and try again.\n>>> If it is refused again, ask Claude (in this chat) to join with its own Orvaly connection instead.\n');
+                }
                 await shutdown('could not join the Orvaly call');
                 return;
             }
@@ -1145,6 +1171,7 @@ const main = async () => {
                 if (!isOwner(address.by, ownerName) && !namesAgent(address.text, CALL_NAME)) return;
                 // Orvaly's stitched copy beats the pieces still being gathered.
                 dropSpoken(address.by);
+                record.log('request-heard', `${address.by ?? 'Someone'}: ${address.text}`.slice(0, 300), { speaker: address.by ?? null, text: address.text, via: 'addressed' });
                 handleRequest(address.text, address.by, address.id);
             },
         });

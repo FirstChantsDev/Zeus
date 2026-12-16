@@ -41,6 +41,9 @@ export type AuditEvent = {
         | 'condition-edited'
         | 'condition-added'
         | 'nudge-sent'
+        // Scorecard (16 Dec): every request put to Clarus, and every reply it posts
+        | 'request-heard'
+        | 'reply-posted'
         | 'steer-received'
         | 'owner-mentioned'
         | 'meeting-ended'
