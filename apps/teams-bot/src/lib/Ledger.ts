@@ -97,6 +97,10 @@ type LedgerCore = {
         currentEntries: LedgerEntry[],
         apiKey: string,
     ): Promise<{ earlierId: string, earlierStatement: string, message: string } | null>;
+    /** Free pre-filter for the proactive flag: current entries a spoken line plausibly concerns. */
+    statementCandidates(text: string, project: string): LedgerEntry[];
+    /** One API call: does the line restate something the record has moved past? */
+    checkStatement(statement: string, candidates: LedgerEntry[], apiKey: string): Promise<{ entryId: string, statement: string, message: string } | null>;
     get(id: string): LedgerEntry | null;
 };
 

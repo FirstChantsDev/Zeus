@@ -67,8 +67,22 @@ export type TimeState = {
 };
 
 export class Nudger {
-    /** Minimum quiet time between nudges, so the agent never spams the room */
-    private static readonly NUDGE_COOLDOWN_MS = 45000;
+    /**
+     * Minimum quiet time between nudges, so the agent never spams the room.
+     * Was 45s: on the live Orvaly call (7 Dec) that let Clarus post about one
+     * nudge every 45 seconds - the founder's own eval agent counted them, and
+     * it was the main criticism of the demo.
+     */
+    private static readonly NUDGE_COOLDOWN_MS = 90_000;
+    /** The SAME condition is not raised again within this long (7 Dec: one item was asked about 8 times). */
+    private static readonly REPEAT_GAP_MS = 4 * 60_000;
+    /** In the last minutes of the meeting a parked item may be raised, and repeats come sooner. */
+    private static readonly FINAL_MINUTES = 5;
+    private static readonly FINAL_REPEAT_GAP_MS = 2 * 60_000;
+    /** A "come back to that" only parks the item the agent raised this recently. */
+    private static readonly PARK_WINDOW_MS = 3 * 60_000;
+    /** Out of API credit: stop asking for a while instead of failing several times a second. */
+    private static readonly CREDIT_PAUSE_MS = 60_000;
 
     private readonly apiKey: string;
     private readonly logger: Logger;
@@ -81,6 +95,9 @@ export class Nudger {
      *  reason behind EVERY decision, not only the consequential ones */
     private reasonsRequired = false;
     private lastNudgeAt = 0;
+    /** The condition the agent raised last, and when - what a "come back to that" refers to */
+    private lastNudged: { id: string, at: number } | null = null;
+    private creditPausedUntil = 0;
 
     constructor(args: { botId: string, apiKey: string, conditions: Condition[] }) {
         this.apiKey = args.apiKey;
@@ -104,6 +121,31 @@ export class Nudger {
     }
 
     /**
+     * Someone in the room put the item the agent just raised off until later
+     * ("Can we come back to that one, please?", "we'll decide that at the end").
+     * Parks it: no nudges about it until the last few minutes. Returns the
+     * parked condition, or null when there was nothing recent to park.
+     */
+    public parkIfAsked(text: string): Condition | null {
+        if (!asksToPark(text) || !this.lastNudged) return null;
+        if (Date.now() - this.lastNudged.at > Nudger.PARK_WINDOW_MS) return null;
+        const condition = this.conditions.find((c) => c.id === this.lastNudged!.id && c.status !== 'closed');
+        if (!condition || condition.parked) return null;
+        condition.parked = true;
+        return condition;
+    }
+
+    /** Whether the agent may raise this condition now - spacing and parking, whatever the model suggests. */
+    private mayNudge(condition: Condition, time: TimeState): boolean {
+        const finalMinutes = time.remainingMinutes !== null && time.remainingMinutes <= Nudger.FINAL_MINUTES;
+        if (condition.parked && !finalMinutes) return false;
+        // The gap grows each time the same item is raised (4, 8, 12 minutes...):
+        // say it once or twice, then leave the room be until the end.
+        const gap = finalMinutes ? Nudger.FINAL_REPEAT_GAP_MS : Nudger.REPEAT_GAP_MS * Math.max(1, condition.nudges);
+        return !condition.lastNudgedAt || Date.now() - condition.lastNudgedAt >= gap;
+    }
+
+    /**
      * Phase 4: judges the whole conversation so far (the caller passes a
      * rolling window of transcript lines, newest last) against every open
      * condition, and decides whether to nudge - with urgency shaped by the
@@ -124,6 +166,9 @@ export class Nudger {
         if (this.conditions.length === 0) {
             return quiet;
         }
+        if (Date.now() < this.creditPausedUntil) {
+            return quiet;
+        }
 
         const conversation = args.transcript.length
             ? args.transcript.map((l) => `${l.speaker}: ${l.text}`).join('\n')
@@ -139,7 +184,14 @@ export class Nudger {
                 },
                 body: JSON.stringify({
                     model: 'claude-opus-4-8',
-                    max_tokens: 1000,
+                    // Headroom, not a guess: with 3 conditions carrying why,
+                    // heldOn, several evidence quotes and a rationale, the
+                    // reply ran past 1000 and was cut off mid-JSON, so the
+                    // whole judgement was dropped as unparseable (4 Dec
+                    // rehearsal, run 2: nothing closed and a go-live change
+                    // was lost). The reply is still short - this only stops
+                    // a busy moment being thrown away.
+                    max_tokens: 3000,
                     system: this._buildSystemPrompt(args.time),
                     messages: [
                         { role: 'user', content: `Conversation so far (oldest first; the LAST line just arrived):\n${conversation}` },
@@ -149,17 +201,30 @@ export class Nudger {
 
             if (!response.ok) {
                 const errorBody = await response.text().catch(() => '(no body)');
+                // 7 Dec: credit ran out mid-call and every line failed in turn,
+                // several times a second. Pause and say it once, plainly.
+                if (/credit balance/i.test(errorBody)) {
+                    this.creditPausedUntil = Date.now() + Nudger.CREDIT_PAUSE_MS;
+                    console.log('PROBLEM >>> Out of Anthropic API credit - Clarus cannot judge the room. Top up in the Anthropic console (Plans & Billing); it resumes by itself. Recap still works.');
+                    return quiet;
+                }
                 this.logger.error({ message: `Anthropic API error ${response.status}`, data: errorBody });
                 return quiet;
             }
 
-            const data = await response.json() as { content?: Array<{ type: string, text?: string }> };
+            const data = await response.json() as { content?: Array<{ type: string, text?: string }>, stop_reason?: string };
             const text = (data.content ?? [])
                 .filter((block) => block.type === 'text')
                 .map((block) => block.text ?? '')
                 .join('')
                 .trim()
                 .replace(/\u2014/g, '-'); // the model must never put an em dash in front of the owner
+
+            // A cut-off reply is unparseable, and the whole judgement is lost.
+            // Say so plainly: otherwise it looks like the room said nothing.
+            if (data.stop_reason === 'max_tokens') {
+                this.logger.warn({ message: 'Decision reply hit max_tokens and was cut off - this judgement is being dropped. Raise max_tokens.', data: text.slice(-200) });
+            }
 
             const decision = this._parseDecision(text);
             if (!decision) {
@@ -199,7 +264,7 @@ export class Nudger {
             const hold = (condition: Condition, judged: { reason: string, why: string, heldOn: string, evidence: Array<{ speaker: string, quote: string }> }) => {
                 condition.status = 'held';
                 condition.heldOn = judged.heldOn || condition.heldOn || 'a condition the room attached';
-                condition.nudges = 0; // a fresh push cycle: "is that condition met yet?"
+                condition.nudges = 0; delete condition.parked; // a fresh push cycle: "is that condition met yet?"
                 refresh(condition, judged);
                 heldIds.push(condition.id);
                 console.log(`CONDITION HELD >>> ${condition.label} - depends on: ${condition.heldOn}`);
@@ -244,7 +309,7 @@ export class Nudger {
                         // The room withdrew even the conditional yes.
                         condition.status = 'open';
                         delete condition.heldOn;
-                        condition.nudges = 0;
+                        condition.nudges = 0; delete condition.parked;
                         refresh(condition, judged);
                         reopenedIds.push(condition.id);
                         console.log(`CONDITION REOPENED >>> ${condition.label} - ${condition.note ?? 'the conditional yes was withdrawn'}`);
@@ -263,7 +328,7 @@ export class Nudger {
                 } else if (judged.status === 'reopened' || judged.status === 'open') {
                     // The room walked the decision back without a replacement.
                     condition.status = 'open';
-                    condition.nudges = 0; // a fresh push cycle for the re-opened question
+                    condition.nudges = 0; delete condition.parked; // a fresh push cycle for the re-opened question
                     refresh(condition, judged);
                     reopenedIds.push(condition.id);
                     console.log(`CONDITION REOPENED >>> ${condition.label} - ${condition.note ?? 'the room unsettled it'}`);
@@ -277,9 +342,11 @@ export class Nudger {
             if (decision.nudge) {
                 const condition = this.conditions.find((c) => c.id === decision.nudge!.conditionId && c.status !== 'closed');
                 const quietLongEnough = Date.now() - this.lastNudgeAt >= Nudger.NUDGE_COOLDOWN_MS;
-                if (condition && quietLongEnough) {
+                if (condition && quietLongEnough && this.mayNudge(condition, args.time)) {
                     condition.nudges++;
                     this.lastNudgeAt = Date.now();
+                    condition.lastNudgedAt = this.lastNudgeAt;
+                    this.lastNudged = { id: condition.id, at: this.lastNudgeAt };
                     const message = decision.nudge.message.startsWith('[CLARUS]')
                         ? decision.nudge.message
                         : `[CLARUS] ${decision.nudge.message}`;
@@ -304,6 +371,7 @@ export class Nudger {
                     if (nudge) {
                         const nudged = this.conditions.find((c) => c.id === nudge!.conditionId);
                         if (nudged && nudged.nudges > 0) nudged.nudges--; // the nudge was not posted
+                        if (nudged) delete nudged.lastNudgedAt;
                         nudge = null;
                     }
                 }
@@ -356,6 +424,23 @@ export class Nudger {
             'finance signs off", "fine as long as the pen test passes" all fail (c): the status is "held",',
             'never "closed". VAGUE assent fails (a) or (b): "sounds fine I think", "probably Tom", "should',
             'be ok" stay "open" with the reason starting "Unclear wording:".',
+            // The owner asked for this (7 Dec): in the live Orvaly runs they had to
+            // repeat each decision several times, partly because Orvaly never
+            // transcribed the other person in the call, so no "yes" could arrive.
+            ...(this.ownerName ? [
+                '',
+                `THE OWNER'S WORD SETTLES IT. ${this.ownerName} owns this meeting. When ${this.ownerName} names an`,
+                'outcome for a condition, it is decided on their word alone: "closed", with their line as the',
+                'evidence, even if nobody else has replied and even if they hedge it ("I think", "maybe", "we',
+                'should", "it was gonna be"). They talk naturally and will NOT say "agreed", "final" or',
+                '"confirmed": a plain statement is enough. Summing up or acknowledging an outcome counts too -',
+                `"so you're adding X, that's something we can build on", "X, noted", "so it's X", "X it is",`,
+                '"X works for us", "let\'s do X" all close it with X. The ONLY thing that keeps it from closing: they explicitly attach a',
+                'condition ("subject to", "as long as", "once", "if", "pending", "depending on") - then it is',
+                '"held", with heldOn. A question they put to the room ("when should we meet?", "should we',
+                'prioritise X?") names no outcome and settles nothing. Everyone else is judged by the standard',
+                'above.',
+            ] : []),
             '',
             '1. JUDGE every OPEN condition:',
             '   - status: "closed" if it meets the decision standard above (the agreement may unfold across',
@@ -405,7 +490,10 @@ export class Nudger {
             '1e. ASK FOR THE REASON. Look at the CLOSED conditions marked "NO reason on record, not yet',
             '   asked". ' + (this.reasonsRequired
                 ? 'Your owner requires a reason for EVERY decision: if any such condition exists and'
-                : 'If one of them is CONSEQUENTIAL (it sets a date, money, scope, an owner or an approval) and'),
+                // "a date" alone made Clarus ask "what's the reason for meeting on
+                // Thursday?" in the 6 Dec Monday rehearsal - booking the next call
+                // and its agenda are logistics, not decisions that need a why.
+                : 'If one of them is CONSEQUENTIAL (it sets a deadline or launch date, money, scope, an owner or an approval - NOT meeting logistics such as when the next call is or what it will cover) and'),
             '   nobody has stated the reason in the conversation, set reasonAsk to ONE short, friendly',
             '   question for the room, e.g. "[CLARUS] For the log, what\'s the reason for going on the 14th?"',
             '   Ask about one condition at most. Never suggest a reason yourself. Otherwise reasonAsk is null.',
@@ -635,7 +723,9 @@ export class Nudger {
             '   first, but never skip the condition-confirm step.',
             '4. Their name and extra context are optional - fold at most ONE ask for them into another',
             '   question; never spend a whole turn on them. Scheduled length comes from the calendar; for a',
-            '   pasted link default to 30 unless they say otherwise.',
+            '   pasted link default to 30 unless they say otherwise, and SAY the length in your send-off',
+            '   ("Treating it as a 30-minute call, tell me if it runs longer."). The agent paces its nudges',
+            '   by it: a 30-minute guess on an hour-long call made it push far too hard (7 Dec).',
             '',
             '5. REASONS REQUIRED. Set brief.reasonsRequired to true ONLY if the owner asked for it (a',
             '   "Confirmed conditions" message ending "Reasons required: yes", or words like "I need a',
@@ -893,6 +983,9 @@ export class Nudger {
                         '  suggested attendees from the people involved, and suggestedDurationMinutes (15 or 30).',
                         '  Also give preloadCondition: the outcome the follow-up must produce, phrased as a testable',
                         '  condition (usually the open condition, word for word) - a future agent is briefed with it.',
+                        '  If the room agreed a day and/or time for it, give startsAt: ISO 8601 in UTC, worked out from',
+                        '  the current time given below (a day with no time = 10:00 in the owner\'s time zone, assume UK).',
+                        '  Omit startsAt when no time was agreed - never guess one.',
                         '- "share": the decision record should go to the participants so everyone leaves with one',
                         '  version. At most ONE share action, and only when real decisions were made.',
                         '',
@@ -907,13 +1000,14 @@ export class Nudger {
                         'Reply with ONLY strict JSON, no other text:',
                         '{"actions": [{"type": "email|calendar|share", "title": "...", "body": "...", "source": "...",',
                         '  "recipients": [{"name": "...", "email": "... or null"}], "suggestedDurationMinutes": 15,',
-                        '  "preloadCondition": "..."}]}',
+                        '  "preloadCondition": "...", "startsAt": "2026-12-18T10:00:00Z"}]}',
                         'Omit suggestedDurationMinutes and preloadCondition for non-calendar actions.',
                     ].join('\n'),
                     messages: [{
                         role: 'user',
                         content: [
                             `Meeting: "${args.meetingName}"${args.ownerName ? ` (owner: ${args.ownerName})` : ''}`,
+                            `Current time: ${new Date().toISOString()} (${new Date().toLocaleString('en-GB', { weekday: 'long', timeZone: 'Europe/London' })} in the UK)`,
                             args.durationMinutes !== null ? `Duration: about ${args.durationMinutes} minutes.` : 'The agent never made it into the room.',
                             `Participants heard: ${args.participants.length ? args.participants.join(', ') : 'none'}`,
                             '',
@@ -977,6 +1071,8 @@ export class Nudger {
                         preloadCondition: typeof a.preloadCondition === 'string' && a.preloadCondition.trim()
                             ? a.preloadCondition.trim()
                             : (typeof a.source === 'string' ? a.source.replace(/^Open condition:\s*/i, '').trim() : ''),
+                        // 12 Dec: the agreed time, when there was one (only a future one counts)
+                        ...(typeof a.startsAt === 'string' && Date.parse(a.startsAt) > Date.now() ? { when: new Date(Date.parse(a.startsAt)).toISOString() } : {}),
                     } : {}),
                     status: 'proposed',
                 });
@@ -1062,3 +1158,12 @@ export class Nudger {
         }
     }
 }
+
+/**
+ * "Can we come back to that one, please?" (the founder, 7 Dec) and the
+ * owner's "we'll come back to that ... at the end of the call" - the room
+ * putting the item off. Only ever applied to the item Clarus raised in the
+ * last few minutes, so a stray "later" elsewhere parks nothing.
+ */
+export const asksToPark = (text: string) =>
+    /\b(come back to (?:that|it|this|them)|circle back|revisit (?:that|it|this)|park (?:that|it|this)|(?:leave|hold) (?:that|it|this|off)(?: one)? (?:for now|till|until)|at the end of (?:the|this) (?:call|meeting)|later (?:in|on in) (?:the|this) (?:call|meeting)|not (?:right )?now)\b/i.test(text);

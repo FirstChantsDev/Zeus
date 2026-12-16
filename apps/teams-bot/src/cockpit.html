@@ -783,7 +783,14 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
     </div>
 
     <div class="brief-note">The agent joins as a participant. Your cockpit - and every steer you make - stays private to you.</div>
-    <div class="brief-note"><a href="#" onclick="openHistory();return false;" style="color:var(--t2)">View past meetings →</a></div>
+    <!-- Both views are reachable from the header DURING a meeting, but the
+         header is not on this screen - without these the ledger cannot be
+         opened at all unless an agent is running. -->
+    <div class="brief-note">
+      <a href="#" onclick="openHistory();return false;" style="color:var(--t2)">View past meetings →</a>
+      <span style="color:var(--t3);padding:0 8px">·</span>
+      <a href="#" onclick="openLedger();return false;" style="color:var(--t2)">View decision ledger →</a>
+    </div>
   </div>
 </div>
 
@@ -1677,8 +1684,12 @@ async function loadLedger(){
     body.innerHTML = '<div class="led-sub">One record of what was decided, across every meeting. The room decides; Clarus records it with the words that closed it.</div>'
       + `<form class="led-ask" onsubmit="ledgerAsk();return false;"><input id="ledQuestion" maxlength="500" autocomplete="off" aria-label="Ask the ledger" placeholder="Ask the ledger, e.g. Why did we move the Atlas launch to the 14th?"><button type="submit"${ledgerAsking ? ' disabled' : ''}>Ask</button></form>`
       + ledgerAnswerHtml()
+      // Filters BEFORE the clash cards: with a pile of open clashes the
+      // project picker sat a long scroll down and looked missing. The clash
+      // list already follows the chosen project, so picking one clears the rest.
+      + `<div class="led-filters">${projectPicker}${chips}</div>`
       + (data.clashes || []).map(clashCardHtml).join('')
-      + `<div class="led-filters">${projectPicker}${chips}</div>` + listHtml
+      + listHtml
       + ledgerConnectHtml(tokenStatus, slackStatus);
     const box = document.getElementById('ledQuestion');
     if(box && askDraft) box.value = askDraft;
@@ -1790,10 +1801,22 @@ async function loadHistoryList(){
 
 async function openRecord(file){
   try{
+    await refreshSendInfo();
     const r = await fetch('/history/' + file);
     if(!r.ok) return;
     renderRecordDetail(await r.json(), file);
   }catch(e){ /* stay on the list */ }
+}
+
+// 12 Dec: can THIS cockpit send approved follow-ups from the owner's
+// Outlook, and as whom? (The hosted hub serves this same page without
+// canSend, and keeps the copy / mailto / .ics handoff.)
+let sendInfo = { canSend: false, sender: null };
+async function refreshSendInfo(){
+  try{
+    const s = await (await fetch('/calendar/status')).json();
+    sendInfo = { canSend: Boolean(s.canSend), sender: s.sender || null };
+  }catch(e){ sendInfo = { canSend: false, sender: null }; }
 }
 
 // Phase 14: one drafted follow-up action as a card - icon chip, kicker
@@ -1809,12 +1832,13 @@ function renderActionCard(a){
     : a.type === 'email'
       ? `EMAIL${a.recipients && a.recipients.length ? ' · ' + esc(a.recipients[0].name.toUpperCase()) : ''}`
       : 'SHARE THE RECORD';
-  const badge = a.status === 'approved' ? '✓ APPROVED' : a.status === 'dismissed' ? 'DISMISSED' : '';
+  const badge = a.status === 'sent' ? (a.type === 'calendar' ? '✓ BOOKED' : '✓ SENT') : a.status === 'sending' ? 'SENDING…'
+    : a.status === 'send-failed' ? 'NOT SENT' : a.status === 'approved' ? '✓ APPROVED' : a.status === 'dismissed' ? 'DISMISSED' : '';
   const chips = (a.recipients || []).map((r) =>
     `<span class="rcpt-chip${r.email ? ' mail' : ''}">${esc(r.name)}${r.email ? ` · ${esc(r.email)}` : ''}</span>`
   ).join('');
   // The Add Clarus toggle (calendar only) - visible until dismissed.
-  const toggle = (a.type === 'calendar' && a.status !== 'dismissed') ? `
+  const toggle = (a.type === 'calendar' && !['dismissed', 'sent', 'sending'].includes(a.status)) ? `
     <div class="addc${a.addClarus === false ? ' off' : ''}" onclick="toggleClarus('${esc(a.id)}')">
       <span class="sw"><i></i></span>
       <span class="lb"><b>Add Clarus to this meeting</b><span>${a.addClarus === false ? 'Not attending - book as a normal meeting' : 'Attending · 1 condition pre-loaded'}</span></span>
@@ -1823,8 +1847,8 @@ function renderActionCard(a){
   // Milestone 3: the follow-up's time lives on the card - approving with
   // Add Clarus on schedules the agent for exactly this time, and the .ics
   // uses it too. One picker, both jobs.
-  const picker = (a.type === 'calendar' && a.status !== 'dismissed')
-    ? `<div class="handoff" style="margin-top:9px"><input class="time-input" type="datetime-local" id="when-${esc(a.id)}" value="${defaultFollowUpTime()}" ${a.status === 'approved' ? '' : ''}></div>`
+  const picker = (a.type === 'calendar' && !['dismissed', 'sent', 'sending'].includes(a.status))
+    ? `<div class="handoff" style="margin-top:9px"><input class="time-input" type="datetime-local" id="when-${esc(a.id)}" value="${a.when ? localInputValue(a.when) : defaultFollowUpTime()}" ${a.status === 'approved' ? '' : ''}></div>`
     : '';
   // Phase 18 M6: a Slack post names its channel on the card. Approving SENDS it.
   const channelPicker = (a.type === 'slack-post' && a.status === 'proposed')
@@ -1842,7 +1866,7 @@ function renderActionCard(a){
         <button class="abtn ghost" onclick="actionOp('${esc(a.id)}', 'dismiss')">Dismiss</button>
         <button class="abtn" onclick="approveAction('${esc(a.id)}')">Approve${a.type === 'email' ? '' : a.type === 'calendar' ? ' booking' : a.type === 'slack-post' ? ' and post' : ''}</button>
       </div>`
-    : a.status === 'approved' ? renderHandoff(a) : '';
+    : ['approved', 'sending', 'sent', 'send-failed'].includes(a.status) ? renderHandoff(a) : '';
   return `<div class="action-card ${a.status}" id="action-${esc(a.id)}">
     <div class="action-hd"><span class="action-ic">${icon}</span><span class="action-k">${kicker}</span><span class="action-badge">${badge}</span></div>
     <div class="action-title">${esc(a.title)}</div>
@@ -1860,6 +1884,9 @@ function renderActionCard(a){
 
 // The approved card hands the owner the finished content in a usable form.
 function renderHandoff(a){
+  if((a.type === 'email' || a.type === 'calendar') && (sendInfo.canSend || ['sending', 'sent', 'send-failed'].includes(a.status))){
+    return renderSend(a);
+  }
   if(a.type === 'slack-post'){
     const where = a.slack ? a.slack.channel : (a.channel || '');
     return `<div class="handoff"><span class="copy-done">✓ Posted to #${esc(where)}</span>${a.slack && a.slack.permalink ? ` <a class="led-ext" href="${esc(a.slack.permalink)}" target="_blank" rel="noopener">Open in Slack ↗</a>` : ''}</div>`;
@@ -1879,6 +1906,93 @@ function renderHandoff(a){
     </div>`;
   }
   return `<div class="handoff"><button class="abtn" onclick="copyAction('${esc(a.id)}', this)">Copy the record summary</button></div>`;
+}
+
+// 12 Dec: approved email / meeting -> sent from the owner's own Outlook.
+// The owner confirms exactly who gets it; the server holds it 30 seconds
+// (cancellable) before anything leaves.
+function renderSend(a){
+  const isCal = a.type === 'calendar';
+  const to = (a.recipientsFinal || []).map((r) => r.email);
+  if(a.status === 'sent'){
+    const list = esc(to.join(', '));
+    if(!isCal) return `<div class="handoff"><span class="copy-done">✓ Sent from ${esc(a.sentAs || 'your Outlook')} to ${list}</span></div>`;
+    const when = a.when ? new Date(a.when).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const b = a.booked || {};
+    const orv = a.orvaly ? (a.orvaly.posted
+      ? '<div class="copy-done" style="margin-top:6px">✓ Posted in the Orvaly meeting thread</div>'
+      : `<div class="clash-note" style="margin-top:6px">Not posted to Orvaly: ${esc(a.orvaly.why || 'unknown reason')}</div>`) : '';
+    return `<div class="handoff" style="flex-direction:column;align-items:flex-start;gap:4px">
+      <span class="copy-done">✓ Booked in ${esc(a.sentAs || 'your')} calendar · ${esc(when)} · invites sent to ${list}</span>
+      <span>${[
+        b.webLink ? `<a class="led-ext" href="${esc(b.webLink)}" target="_blank" rel="noopener">Open in Outlook ↗</a>` : '',
+        b.joinUrl ? `<a class="led-ext" href="${esc(b.joinUrl)}" target="_blank" rel="noopener">Teams link ↗</a>` : '<span class="clash-note">no Teams link (your account doesn\'t offer one)</span>',
+      ].filter(Boolean).join(' · ')}</span>
+    </div>${orv}`;
+  }
+  if(a.status === 'sending'){
+    const left = Math.max(0, Math.ceil((Date.parse(a.sendAt) - Date.now()) / 1000));
+    return `<div class="handoff">
+      <span class="copy-done" id="count-${esc(a.id)}">${isCal ? 'Booking' : 'Sending'} in ${left}s…</span>
+      <button class="abtn ghost" onclick="actionOp('${esc(a.id)}', 'cancel')">Cancel</button>
+    </div>`;
+  }
+  // approved / send-failed: confirm the recipients, then send.
+  if(!sendInfo.sender){
+    return `<div class="handoff">
+      <a class="abtn" href="/calendar/send-auth">Allow Clarus to send from Outlook</a>
+      <button class="abtn ghost" onclick="copyAction('${esc(a.id)}', this)">Copy draft</button>
+    </div>
+    <div class="clash-note" style="margin-top:6px">One-time Microsoft sign-in. After that, an approved ${isCal ? 'meeting is booked in your calendar with a Teams link' : 'email goes from your own Outlook'} only when you press ${isCal ? 'Book' : 'Send'}.</div>`;
+  }
+  const start = (a.recipientsFinal && a.recipientsFinal.length ? a.recipientsFinal : (a.recipients || [])).filter((r) => r.email).map((r) => r.email);
+  const noEmail = (a.recipients || []).filter((r) => !r.email).map((r) => r.name);
+  const err = a.status === 'send-failed' && a.failureReason ? `<div class="action-err">Not sent: ${esc(a.failureReason)}</div>` : '';
+  const formErr = actionErrors[a.id] ? `<div class="action-err">${esc(actionErrors[a.id])}</div>` : '';
+  return `${err}
+    <div class="action-chan" style="margin-top:9px"><label for="to-${esc(a.id)}">To</label><input id="to-${esc(a.id)}" style="flex:1;width:auto" value="${esc(start.join(', '))}" placeholder="name@company.com, ..." autocomplete="off"></div>
+    ${noEmail.length ? `<div class="clash-note" style="margin-top:6px">No email address for ${esc(noEmail.join(', '))} - type it in to include them.</div>` : ''}
+    <div class="handoff">
+      <button class="abtn" onclick="sendAction('${esc(a.id)}')">${a.status === 'send-failed' ? 'Try again' : isCal ? 'Book in Outlook' : 'Send from Outlook'}</button>
+      <button class="abtn ghost" onclick="copyAction('${esc(a.id)}', this)">Copy</button>
+    </div>
+    <div class="clash-note" style="margin-top:6px">From ${esc(sendInfo.sender)}${isCal ? ' · Microsoft sends the invites, with a Teams link on work accounts · also posted in the Orvaly thread if this was an Orvaly call' : ''}. You'll have 30 seconds to cancel.</div>
+    ${formErr}`;
+}
+
+let sendTicker = null;
+function sendAction(id){
+  const a = findAction(id);
+  const toEl = document.getElementById(`to-${id}`);
+  const whenEl = document.getElementById(`when-${id}`);
+  const recipients = (toEl ? toEl.value : '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const extra = { recipients };
+  if(a && a.type === 'calendar') extra.when = whenEl && whenEl.value ? new Date(whenEl.value).toISOString() : '';
+  actionOp(id, 'send', extra).then(watchSends);
+}
+
+// While anything is in its hold, count down and re-read the record when it lands.
+function watchSends(){
+  if(sendTicker) clearInterval(sendTicker);
+  sendTicker = setInterval(async () => {
+    const pending = ((lastRecord && lastRecord.actions) || []).filter((x) => x.status === 'sending');
+    if(!pending.length){ clearInterval(sendTicker); sendTicker = null; return; }
+    for(const x of pending){
+      const el = document.getElementById(`count-${x.id}`);
+      const left = Math.ceil((Date.parse(x.sendAt) - Date.now()) / 1000);
+      if(el) el.textContent = left > 0 ? `${x.type === 'calendar' ? 'Booking' : 'Sending'} in ${left}s…` : (x.type === 'calendar' ? 'Booking…' : 'Sending…');
+    }
+    if(pending.some((x) => Date.parse(x.sendAt) + 1500 < Date.now()) && currentRecordFile){
+      try{ const r = await fetch('/history/' + currentRecordFile); if(r.ok) renderRecordDetail(await r.json(), currentRecordFile); }catch(e){}
+    }
+  }, 1000);
+}
+
+// An ISO time as a datetime-local value, in the viewer's own time zone.
+function localInputValue(iso){
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 // Next weekday at 10:00, as a datetime-local value.

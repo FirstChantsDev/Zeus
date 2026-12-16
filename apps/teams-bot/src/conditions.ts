@@ -41,6 +41,11 @@ export type Condition = {
     heldOn?: string;
     /** How many times the agent has nudged the room about it */
     nudges: number;
+    /** When the agent last raised THIS condition (ms) - it is not raised again too soon */
+    lastNudgedAt?: number;
+    /** The room asked to come back to it later ("can we come back to that one?"):
+     *  no nudges about it until the last few minutes of the meeting. */
+    parked?: boolean;
     /** One-line reason shown on the card: how it closed, or where it stands */
     note?: string;
     /** Phase 4: the agent's fuller plain-English explanation of the current

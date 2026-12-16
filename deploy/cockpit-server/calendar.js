@@ -36,6 +36,10 @@ const fs = require('fs');
 const path = require('path');
 
 const GRAPH_SCOPES = ['Calendars.Read'];
+/** 12 Dec 2026: only the opt-in "Allow Clarus to send from Outlook" sign-in
+ *  asks for these - approved follow-ups go from the owner's own Outlook. */
+const SEND_SCOPES = ['Calendars.ReadWrite', 'Mail.Send'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
 
 const tokenFile = () =>
     process.env.ZEUS_CAL_TOKEN_FILE
@@ -164,16 +168,105 @@ const authUrl = async (req) => {
     return app.getAuthCodeUrl({ scopes: GRAPH_SCOPES, redirectUri: lastAuthRedirectUri, prompt: 'select_account' });
 };
 
+/** "Allow Clarus to send from Outlook": the same sign-in with Mail.Send + Calendars.ReadWrite */
+const sendAuthUrl = async (req) => {
+    if (!app) throw new Error('Calendar is not configured (MS_CLIENT_ID / MS_CLIENT_SECRET missing).');
+    lastAuthRedirectUri = redirectUriFor(req);
+    return app.getAuthCodeUrl({ scopes: SEND_SCOPES, redirectUri: lastAuthRedirectUri, prompt: 'select_account', state: 'send' });
+};
+
 /** Finishes the sign-in; MSAL stores the token (incl. refresh) in the file cache */
-const handleCallback = async (req, code) => {
+const handleCallback = async (req, code, state) => {
     if (!app) throw new Error('Calendar is not configured.');
     // The exchange must present the EXACT URI the auth URL used - prefer
     // what authUrl remembered over re-deriving from this request's headers.
     const redirectUri = lastAuthRedirectUri || redirectUriFor(req);
-    const result = await app.acquireTokenByCode({ code, scopes: GRAPH_SCOPES, redirectUri });
+    const result = await app.acquireTokenByCode({ code, scopes: state === 'send' ? SEND_SCOPES : GRAPH_SCOPES, redirectUri });
     const account = (result.account && result.account.username) || '';
-    console.log(`CALENDAR CONNECTED >>> ${account || '(unknown account)'}`);
+    console.log(`${state === 'send' ? 'SENDING ALLOWED' : 'CALENDAR CONNECTED'} >>> ${account || '(unknown account)'}`);
     return account;
+};
+
+// ── Sending approved follow-ups (mirror of CalendarConnector.ts - change BOTH) ──
+
+/** The account allowed to send (the chosen calendar first), with a fresh token - or null. */
+const sendingAccount = async () => {
+    if (!app) return null;
+    const accounts = await app.getTokenCache().getAllAccounts();
+    const selected = readSelected();
+    const ordered = [...accounts.filter((a) => a.username === selected), ...accounts.filter((a) => a.username !== selected)];
+    for (const account of ordered) {
+        try {
+            const result = await app.acquireTokenSilent({ account, scopes: SEND_SCOPES });
+            if (result && result.accessToken) return { username: account.username, token: result.accessToken };
+        } catch { /* this account never allowed sending */ }
+    }
+    return null;
+};
+
+const sender = async () => ((await sendingAccount()) || {}).username || null;
+
+const graphError = async (response) => {
+    const text = await response.text().catch(() => '');
+    let message = text.slice(0, 300);
+    try { message = (JSON.parse(text).error || {}).message || message; } catch { /* plain text */ }
+    return new Error(`Microsoft refused (${response.status}): ${message}`);
+};
+
+/** One approved email from the owner's own mailbox (kept in Sent Items). */
+const sendMail = async ({ to, subject, body }) => {
+    const who = await sendingAccount();
+    if (!who) throw new Error('Sending is not allowed yet - press "Allow Clarus to send from Outlook" first.');
+    const response = await fetch(`${GRAPH}/me/sendMail`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${who.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+            message: { subject, body: { contentType: 'Text', content: body }, toRecipients: to.map((address) => ({ emailAddress: { address } })) },
+            saveToSentItems: true,
+        }),
+    });
+    if (!response.ok) throw await graphError(response);
+    return { from: who.username };
+};
+
+/** One approved meeting booked in the owner's calendar; Microsoft sends the invites.
+ *  A Teams link when the account offers one (work accounts). */
+const createEvent = async ({ subject, body, startIso, durationMinutes, attendees }) => {
+    const who = await sendingAccount();
+    if (!who) throw new Error('Booking is not allowed yet - press "Allow Clarus to send from Outlook" first.');
+    const headers = { authorization: `Bearer ${who.token}`, 'content-type': 'application/json' };
+    let provider = null;
+    try {
+        const cal = await fetch(`${GRAPH}/me/calendar?$select=allowedOnlineMeetingProviders,defaultOnlineMeetingProvider`, { headers });
+        if (cal.ok) {
+            const info = await cal.json();
+            const allowed = info.allowedOnlineMeetingProviders || [];
+            provider = allowed.includes('teamsForBusiness') ? 'teamsForBusiness'
+                : (info.defaultOnlineMeetingProvider && info.defaultOnlineMeetingProvider !== 'unknown') ? info.defaultOnlineMeetingProvider
+                : (allowed.find((p) => p !== 'unknown') || null);
+        }
+    } catch { /* book it without an online link rather than not at all */ }
+    const start = new Date(startIso);
+    if (Number.isNaN(start.getTime())) throw new Error('The meeting time is not a valid date.');
+    const end = new Date(start.getTime() + Math.max(5, durationMinutes) * 60000);
+    const utc = (d) => d.toISOString().replace(/Z$/, '');
+    const response = await fetch(`${GRAPH}/me/events`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            subject,
+            body: { contentType: 'Text', content: body },
+            start: { dateTime: utc(start), timeZone: 'UTC' },
+            end: { dateTime: utc(end), timeZone: 'UTC' },
+            // The owner organises it - not invited to their own meeting.
+            attendees: attendees.filter((a) => a.email.toLowerCase() !== who.username.toLowerCase())
+                .map((a) => ({ emailAddress: { address: a.email, name: a.name }, type: 'required' })),
+            ...(provider ? { isOnlineMeeting: true, onlineMeetingProvider: provider } : {}),
+        }),
+    });
+    if (!response.ok) throw await graphError(response);
+    const created = await response.json();
+    return { from: who.username, eventId: created.id || '', webLink: created.webLink || null, joinUrl: (created.onlineMeeting && created.onlineMeeting.joinUrl) || null, provider };
 };
 
 /** A silently-refreshed access token for ONE account, or null when it can't refresh */
@@ -310,4 +403,4 @@ const getEvent = async (id) => {
     throw lastError ?? new Error('Calendar is not connected.');
 };
 
-module.exports = { status, authUrl, handleCallback, upcomingMeetings, getEvent, setSelected, removeAccount };
+module.exports = { status, authUrl, handleCallback, upcomingMeetings, getEvent, setSelected, removeAccount, sendAuthUrl, sender, sendMail, createEvent };
