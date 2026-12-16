@@ -33,7 +33,7 @@ import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 import { asksForCanvas, asksToReadDocument, asksAboutDocument, readNewestDocument, documentContext, answerFromDocument, readCanvasThings, boardEdits, canvasRefusal, type CallDocument, type CallTool } from './connectors/orvaly/workspace';
 import { resultText } from './connectors/orvaly/parse';
-import { asksForFollowUps, wrapsUp, readFollowUpReply, cancelsSend, notSendableWhy, offerText } from './connectors/orvaly/followupTalk';
+import { asksForFollowUps, wrapsUp, readFollowUpReply, cancelsSend, notSendableWhy, offerText, aboutNextMeeting, sameFollowUp } from './connectors/orvaly/followupTalk';
 import { deliverAction, followUpWhen, SEND_HOLD_MS } from './lib/FollowUps';
 
 /**
@@ -131,6 +131,8 @@ const main = async () => {
     /** 12 Dec: follow-ups offered in the call and what became of them -
      *  saved as the record's actions instead of drafting them again. */
     let callFollowUps: MeetingAction[] | null = null;
+    /** true once the full list was offered in the call (not just a mid-call invite). */
+    let followUpsFull = false;
     let shuttingDown = false;
     const shutdown = async (reason: string) => {
         if (shuttingDown) return; // e.g. kill button and auto-end racing
@@ -158,10 +160,15 @@ const main = async () => {
                         }
                         actions = callFollowUps;
                         console.log(`ACTIONS >>> ${actions.length} from the call: ${actions.map((a) => `[${a.type}] ${a.title} (${a.status})`).join(' | ')}`);
-                    } else {
+                    }
+                    if (!callFollowUps || !followUpsFull) {
+                        // Only the invite was offered mid-call (or nothing was):
+                        // draft the rest now, without repeating that invite.
                         console.log('Drafting follow-up actions (one API call)...');
-                        actions = await nudger.generateActions(record.summaryInput(), summary);
-                        console.log(`ACTIONS >>> ${actions.length} drafted${actions.length ? ': ' + actions.map((a) => `[${a.type}] ${a.title}`).join(' | ') : ' (nothing to follow up)'}`);
+                        const drafted = await nudger.generateActions(record.summaryInput(), summary);
+                        const extra = drafted.filter((d) => !actions.some((k) => sameFollowUp(k, d)));
+                        actions = [...actions, ...extra].map((a, i) => Object.assign(a, { id: `a${i + 1}` }));
+                        console.log(`ACTIONS >>> ${extra.length} drafted${extra.length ? ': ' + extra.map((a) => `[${a.type}] ${a.title}`).join(' | ') : ' (nothing more to follow up)'}`);
                     }
                 }
                 const savedPath = record.save({ endReason: reason, ...snapshot, summary, actions });
@@ -286,6 +293,15 @@ const main = async () => {
             cockpit.addNudge({ text: decision.reasonAsk.text, conditionId: decision.reasonAsk.conditionId });
             record.log('rationale-asked', `Asked the room for the reason: ${decision.reasonAsk.text}`, { conditionId: decision.reasonAsk.conditionId, text: decision.reasonAsk.text });
             await chat!.sendMessage(decision.reasonAsk.text);
+        }
+        // The next meeting's date/time just got agreed: offer the invite now.
+        for (const id of [...decision.resolvedIds, ...decision.releasedIds]) {
+            const condition = conditions.find((c) => c.id === id);
+            if (condition && aboutNextMeeting(condition.label)) {
+                console.log(`FOLLOW-UPS >>> next meeting agreed ("${condition.label}") - offering the invite`);
+                void offerFollowUps(undefined, true, true);
+                break;
+            }
         }
         // The Canvas follows the board once it has been put there.
         if ([decision.resolvedIds, decision.revisedIds, decision.reopenedIds, decision.heldIds, decision.releasedIds].some((ids) => ids.length)) {
@@ -758,16 +774,35 @@ const main = async () => {
     let followUpAnsweredAt = 0;
     let followUpsAutoOffered = false;
 
-    const offerFollowUps = async (replyTo?: string, asked = true) => {
+    // inviteOnly (16 Dec, Calvin): the moment the next meeting's date/time is
+    // agreed, offer the Outlook invite straight away - the rest still waits
+    // for the end of the call.
+    const offerFollowUps = async (replyTo?: string, asked = true, inviteOnly = false) => {
         if (!chat || !nudger || followUpOffering || followUpTimer) return;
         followUpOffering = true;
-        followUpsAutoOffered = true; // one offer is enough unless the owner asks again
+        if (!inviteOnly) followUpsAutoOffered = true; // one offer is enough unless the owner asks again
         try {
-            console.log('FOLLOW-UPS >>> drafting them to offer in the call (two API calls)...');
+            console.log(`FOLLOW-UPS >>> drafting ${inviteOnly ? 'the meeting invite' : 'them'} to offer in the call (two API calls)...`);
             const summary = await nudger.summarise(record.summaryInput());
             const drafted = await nudger.generateActions(record.summaryInput(), summary);
+            if (inviteOnly) {
+                const already = callFollowUps ?? [];
+                const invites = drafted.filter((d) => d.type === 'calendar' && !notSendableWhy(d) && !already.some((k) => sameFollowUp(k, d))).slice(0, 1);
+                if (!invites.length) {
+                    console.log('FOLLOW-UPS >>> no invite ready to send yet (no time or no email) - staying quiet');
+                    return;
+                }
+                callFollowUps = [...already, ...invites].map((a, i) => Object.assign(a, { id: `a${i + 1}` }));
+                const sender = calendar.sender ? await calendar.sender().catch(() => null) : null;
+                postToCall(offerText(invites, ownerName, sender, "That's the next meeting agreed - here's the invite."), replyTo);
+                console.log(`FOLLOW-UPS >>> offered the invite: ${invites[0].title}${sender ? '' : ' (sending not allowed yet)'}`);
+                record.log('action-drafted', `Offered the meeting invite in the call: ${invites[0].title}`, { titles: [invites[0].title], canSend: Boolean(sender) });
+                if (sender) followUpOffer = { at: Date.now(), actions: invites };
+                return;
+            }
+            followUpsFull = true;
             const done = (callFollowUps ?? []).filter((a) => a.status === 'sent');
-            const fresh = drafted.filter((d) => !done.some((k) => k.title.toLowerCase() === d.title.toLowerCase()));
+            const fresh = drafted.filter((d) => !done.some((k) => sameFollowUp(k, d)));
             callFollowUps = [...done, ...fresh].map((a, i) => Object.assign(a, { id: `a${i + 1}` }));
             // Unasked (wrap-up, last minutes): speak only when something can actually go.
             if (!asked && !fresh.some((a) => !notSendableWhy(a))) {

@@ -61,6 +61,18 @@ const who = (a: MeetingAction) => {
     return people.map((r) => r.email ? `${r.name.split(' ')[0]} (${r.email})` : `${r.name.split(' ')[0]} (no email)`).join(', ');
 };
 
+/** A decision about WHEN the next meeting is: closing it means an invite can go now. */
+export const aboutNextMeeting = (label: string) =>
+    /\b(dates?|times?|when|day|schedul\w*)\b/i.test(label)
+    && /\b(meet\w*|call|session|catch[- ]?up|sync|check[- ]?in|demo)\b/i.test(label)
+    && !/\b(cover|agenda|about|discuss)\b/i.test(label);
+
+/** Two drafts of the same follow-up (same title, or invites for the same time). */
+export const sameFollowUp = (a: Pick<MeetingAction, 'type' | 'title' | 'when'>, b: Pick<MeetingAction, 'type' | 'title' | 'when'>) =>
+    a.title.trim().toLowerCase() === b.title.trim().toLowerCase()
+    || (a.type === 'calendar' && b.type === 'calendar' && Boolean(a.when) && Boolean(b.when)
+        && Math.abs(new Date(a.when!).getTime() - new Date(b.when!).getTime()) < 60 * 60_000);
+
 /** Why an action can't be sent from the call, or null when it can. */
 export const notSendableWhy = (a: MeetingAction): string | null => {
     if (a.type !== 'email' && a.type !== 'calendar') return 'it stays in the cockpit';
@@ -70,7 +82,7 @@ export const notSendableWhy = (a: MeetingAction): string | null => {
 };
 
 /** The offer posted in the call: numbered, so "send 2" is unambiguous. */
-export const offerText = (actions: MeetingAction[], ownerName: string, sender: string | null) => {
+export const offerText = (actions: MeetingAction[], ownerName: string, sender: string | null, lead?: string) => {
     const lines = actions.map((a, i) => {
         const why = notSendableWhy(a);
         const what = a.type === 'email'
@@ -81,7 +93,9 @@ export const offerText = (actions: MeetingAction[], ownerName: string, sender: s
         return `${i + 1}. ${what}${why ? ` (${why})` : ''}`;
     });
     const from = sender ? `from ${ownerName || 'your'}'s Outlook` : '';
-    const head = `[CLARUS] Before we finish - shall I send these follow-ups${from ? ` ${from}` : ''}?`;
+    const head = lead
+        ? `[CLARUS] ${lead}${from ? ` Shall I send it ${from}?` : ''}`
+        : `[CLARUS] Before we finish - shall I send these follow-ups${from ? ` ${from}` : ''}?`;
     const tail = sender
         ? `Say "Clarus, send them", "send 1", or "no thanks". You'll have 30 seconds to stop it.`
         : `I can't send yet: ${ownerName || 'the organiser'} needs to press "Allow Clarus to send from Outlook" in the cockpit once. They'll be waiting there as drafts.`;
