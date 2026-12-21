@@ -1001,7 +1001,28 @@ const resolvePossibleProof = (entryId, proofId, op, by) => {
     return { ok: true, accepted: op === 'accept', entry, proof: pending };
 };
 
+/**
+ * A decision Clarus noticed in a call that was never on its board. Filed ONLY
+ * when the owner has read it and said yes - the entry says who approved it.
+ */
+const addApproved = ({ id, project, statement, decider, from, by }) => {
+    const ledger = readLedger();
+    if (ledger.entries.some((e) => e.id === id)) return;
+    const at = new Date().toISOString();
+    ledger.entries.push({
+        id, project: clean(project) || NO_PROJECT, statement: clean(statement), status: 'decided', decider: clean(decider), date: from.date || at,
+        rationale: '', missing: '',
+        proof: [{ source: 'meeting', kind: 'decision', quote: clean(from.quote), who: clean(from.speaker), when: from.date || at, recordFile: from.recordFile || null }],
+        conditionLabel: clean(statement).split(':')[0], sourceMeeting: { id, name: clean(from.meeting) || 'Untitled meeting' }, sourceRecord: from.recordFile || null,
+        supersedes: null, supersededBy: null,
+        history: [{ at, event: 'recorded', detail: `Noticed by Clarus, added by ${clean(by) || 'the owner'}` }],
+        createdAt: at, updatedAt: at,
+    });
+    writeLedger(ledger);
+};
+
 module.exports = {
+    addApproved,
     STATUSES, NO_PROJECT, ledgerDir, ledgerFile, readLedger, writeLedger,
     entriesFromRecord, refineWithModel, upsert, writeFromRecord, noteOnRecord, backfill, list, get,
     detectClashes, openClashes, resolveClash, dismissClash, appendRecordEvent, draftAskDecider, checkClosure,

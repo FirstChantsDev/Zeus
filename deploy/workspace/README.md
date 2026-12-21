@@ -15,6 +15,10 @@ One of these runs per customer: its own web address, storage, people and keys. I
 - **Logs** carry fixed phrases such as "in the lobby". What Clarus prints is never passed on.
 - **Lost password and lost recovery code** means the data is gone. We cannot get it back.
 
+## What it learns
+
+After each call Clarus keeps a few facts about the business and suggests decisions, each with the exact words behind it. They live in the same locked file. The customer can see and remove every one, or switch learning off, under "What Clarus knows". Nothing reaches the ledger or a call without their yes.
+
 ## What this does not protect against
 
 - **Someone who controls the server could change this program** so it copies meetings while they are unlocked. If a customer needs protection from that too, run it on *their* hosting account: it is the same container.

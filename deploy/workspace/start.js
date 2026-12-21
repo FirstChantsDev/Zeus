@@ -15,5 +15,17 @@ if (process.platform === 'linux') {
     screen.on('exit', () => { console.log('[server] the screen stopped: restarting'); process.kill(process.pid, 'SIGTERM'); });
     process.env.DISPLAY = ':99';
 }
+// Say what works before anyone relies on it. Nothing here is about a customer.
+if (process.platform === 'linux') void (async () => {
+    const fs = require('fs'), can = (f) => { try { f(); return 'ok'; } catch { return 'NOT WORKING'; } };
+    const mb = (p) => { const s = fs.statfsSync(p); return Math.round((s.bavail * s.bsize) / 1048576); };
+    console.log(`[check] storage ${can(() => { fs.writeFileSync('/data/vault/.check', ''); fs.rmSync('/data/vault/.check'); })}, memory folder ${mb('/dev/shm')} MB free, running as ${process.getuid() === 0 ? 'ROOT (wrong)' : 'an ordinary user'}, in ${process.env.RAILWAY_REPLICA_REGION || 'an unknown region'}`);
+    await new Promise((r) => setTimeout(r, 1500));
+    try {
+        const b = await require('playwright').chromium.launch({ headless: false });
+        await b.close();
+        console.log('[check] Teams browser ok');
+    } catch (e) { console.log(`[check] Teams browser NOT WORKING: ${String(e.message).split('\n')[0].slice(0, 200)}`); }
+})();
 require('tsx/cjs');
 require('./server.ts');

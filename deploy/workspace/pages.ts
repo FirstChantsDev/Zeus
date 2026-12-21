@@ -13,7 +13,7 @@ export const LOOK = `
 .ws-bar button{font:600 13px var(--body);color:var(--t2);background:none;border:0;border-radius:999px;min-height:30px;padding:4px 13px;cursor:pointer}
 .ws-bar button[aria-pressed=true]{background:var(--s1);color:var(--ink);cursor:default}.ws-bar button:focus-visible{outline:2px solid var(--blue)}
 #wsSays{color:var(--red);margin-right:auto}
-#ledger,#history,#briefing{top:44px!important}
+#ledger,#history,#knows,#briefing{top:44px!important}
 @media (max-width:640px){.ws-bar{padding:0 14px}.ws-bar .lead{display:none}}
 `;
 /** Only for people who use more than one: which kind of meeting Clarus gets ready for. */

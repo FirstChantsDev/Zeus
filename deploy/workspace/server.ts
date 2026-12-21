@@ -124,6 +124,8 @@ const ALLOWED: Array<[string, RegExp]> = [
     ['POST', /^\/ledger\/(?:ask|resolve|dismiss-clash|ask-decider)$/],
     ['POST', /^\/(?:command|setup|brief-chat|brief-chat\/reset|conditions|rejoin|shutdown)$/],
     ['GET', /^\/calendar\/(?:status|meetings)$/],
+    ['GET', /^\/business(?:\/upcoming)?$/],
+    ['POST', /^\/business$/],
 ];
 const dress = (html: string) => html
     .replace('</head>', () => `<style>${LOOK}</style></head>`)

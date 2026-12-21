@@ -1,3 +1,4 @@
+import * as Business from './BusinessMemory';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
@@ -16,6 +17,7 @@ export type BriefChatHandler = (
     history: Array<{ from: 'owner' | 'agent', text: string }>,
     meetings: Array<{ index: number, subject: string, start: string, durationMinutes: number, hasTeamsLink: boolean, account: string | null, description?: string }>,
     calendarConnected: boolean,
+    ids: Array<{ id: string }>,
 ) => Promise<{
     reply: string,
     proposeMeeting: number | null,
@@ -53,6 +55,8 @@ export type TranscriptRecord = {
     hit: boolean;
     /** Said by an AI agent, not a person: shown on the board, never judged. */
     fromAgent?: boolean;
+    /** The owner answering Clarus's own question ("yes, track it"): agrees to no outcome. */
+    toClarus?: boolean;
 };
 
 /** The owner's typed brief, exactly as submitted from the briefing screen */
@@ -235,7 +239,10 @@ export class CockpitServer {
     /** The last few lines said by PEOPLE - what decisions are judged on. On
      *  21 Dec a note from another company's agent reopened a decision. */
     public recentPeople(count: number): TranscriptRecord[] {
-        return this.transcript.filter((l) => !l.fromAgent).slice(-count);
+        // "Yes please, track that" answers Clarus. A practice call read it as a yes
+        // to the £40 somebody had just floated, and closed the price (21 Dec).
+        return this.transcript.filter((l) => !l.fromAgent).slice(-count)
+            .map((l) => (l.toClarus ? { ...l, text: `${l.text} [said to Clarus about its own question. It agrees to NO outcome]` } : l));
     }
 
     /** The last few transcript lines - context for steer execution */
@@ -456,6 +463,37 @@ export class CockpitServer {
                     : Ledger.tokenStatus();
                 res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
                 res.end(JSON.stringify(payload));
+            } else if (url === '/business' && req.method === 'POST') {
+                // The owner's answers: nothing is added anywhere without one of these.
+                void this._readJson(req).then((raw) => {
+                    const b = raw as { op?: unknown, id?: unknown, label?: unknown };
+                    const id = typeof b.id === 'string' ? b.id : '', op = String(b.op ?? '');
+                    const by = this.ownerName || process.env.CLARUS_OWNER_NAME || 'the owner';
+                    let r: { ok: boolean, status?: number, error?: string } = { ok: true };
+                    if (op === 'yes' || op === 'no' || op === 'undo') r = Business.answer(id, op, typeof b.label === 'string' ? b.label : '', by);
+                    else if (op === 'agenda-yes' || op === 'agenda-no') r.ok = Business.answerAgenda(id, op === 'agenda-yes');
+                    else if (op === 'forget') r.ok = Business.forget(id);
+                    else if (op === 'forget-all') Business.forgetAll();
+                    else if (op === 'on' || op === 'off') Business.setLearning(op === 'on');
+                    else r = { ok: false, status: 400, error: 'unknown' };
+                    res.writeHead(r.ok ? 200 : r.status ?? 404, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify(r.ok ? { ok: true } : { ok: false, error: r.error ?? 'That has gone. Refresh the page.' }));
+                });
+            } else if (url === '/business') {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify(Business.view()));
+            } else if (url === '/business/upcoming') {
+                // What to put on the meetings already in the calendar.
+                void (async () => {
+                    let agendas: unknown[] = [];
+                    try {
+                        if (this.calendar && (await this.calendar.status()).connected) {
+                            agendas = await Business.planUpcoming(await this.calendar.upcomingMeetings(), process.env.ANTHROPIC_API_KEY ?? '');
+                        }
+                    } catch (error) { this.logger.error({ message: 'Could not plan the coming meetings', data: error }); }
+                    res.writeHead(200, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify({ agendas }));
+                })();
             } else if (url === '/ledger') {
                 // Phase 18 M3: the company decision ledger - filtered entries
                 // plus the filter options (projects, per-status counts).
@@ -755,11 +793,12 @@ export class CockpitServer {
                 const meetingsMeta = this.chatMeetings.map((m, index) => ({
                     index, subject: m.subject, start: m.start, durationMinutes: m.durationMinutes, hasTeamsLink: anyMeeting || Boolean(m.joinUrl), account: m.account ?? null,
                 }));
+                const ids = this.chatMeetings.map((m) => ({ id: m.id }));
                 // Only the model sees the descriptions, never the page.
                 const forModel = meetingsMeta.map((m) => ({ ...m, description: this.chatMeetings[m.index].description ?? '' }));
                 console.log(`BRIEF-CHAT >>> calendar ${calendarConnected ? 'connected' : 'not connected'}, ${meetingsMeta.length} meeting(s) in view (${meetingsMeta.filter((m) => m.hasTeamsLink).length} with a Teams link)`);
 
-                const result = await this.onBriefChat(this.chatHistory, forModel, calendarConnected);
+                const result = await this.onBriefChat(this.chatHistory, forModel, calendarConnected, ids);
                 if (!result) {
                     const reply = 'Sorry - I tripped over myself there. Say that again?';
                     this.chatHistory.push({ from: 'agent', text: reply });

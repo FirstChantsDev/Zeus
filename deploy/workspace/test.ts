@@ -97,7 +97,7 @@ const allBytes = (dir: string): string => fs.readdirSync(dir, { withFileTypes: t
     check('Rasan sees their own meetings', list.text.includes(SECRET_WORDS[1]), `${list.status} ${list.text.slice(0, 200)}`);
 
     console.log('\n# From outside, not signed in');
-    for (const p of ['/state', '/history', '/ledger', '/history/2026-12-20T10-00-00-000Z-abc12345.json', '/w/export', '/w/api/me', '/api/ledger', '/calendar/status']) {
+    for (const p of ['/state', '/history', '/ledger', '/history/2026-12-20T10-00-00-000Z-abc12345.json', '/w/export', '/w/api/me', '/api/ledger', '/calendar/status', '/business', '/business/upcoming']) {
         const a = await ask(rasan, p);
         check(`${p} gives nothing away`, [303, 401].includes(a.status) && !SECRET_WORDS.some((w) => a.text.includes(w)), String(a.status));
     }

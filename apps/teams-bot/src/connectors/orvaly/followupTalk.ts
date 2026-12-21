@@ -105,3 +105,12 @@ export const offerText = (actions: MeetingAction[], ownerName: string, sender: s
         : `I can't send yet: ${ownerName || 'the organiser'} needs to press "Allow Clarus to send from Outlook" in the cockpit once. They'll be waiting there as drafts.`;
     return [head, ...lines, tail].join('\n');
 };
+
+/** A short, plain yes or no, with or without Clarus's name. Anything longer is conversation, not an answer. */
+export const readYesNo = (text: string): 'yes' | 'no' | null => {
+    const t = text.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\b(clarus|clarice|please|pls|thanks|thank you)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t || t.split(' ').length > 7) return null;
+    if (/^(no|nope|nah|not now|don't|do not|leave it|skip it|ignore that)\b/.test(t)) return 'no';
+    if (/^(yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|track it|track that|add it|add that|that's right|sounds good)\b/.test(t)) return 'yes';
+    return null;
+};

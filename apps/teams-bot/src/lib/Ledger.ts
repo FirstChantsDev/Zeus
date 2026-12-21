@@ -102,6 +102,7 @@ type LedgerCore = {
     /** One API call: does the line restate something the record has moved past? */
     checkStatement(statement: string, candidates: LedgerEntry[], apiKey: string): Promise<{ entryId: string, statement: string, message: string } | null>;
     get(id: string): LedgerEntry | null;
+    addApproved(d: { id: string, project: string, statement: string, decider: string, from: { meeting: string, date: string, speaker: string, quote: string, recordFile: string | null }, by: string }): void;
 };
 
 export const Ledger = core;

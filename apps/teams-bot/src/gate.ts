@@ -12,6 +12,8 @@
  * camera and mic off. The window stays open until you press Ctrl+C in
  * the terminal.
  */
+import * as Business from './lib/BusinessMemory';
+import { readYesNo } from './connectors/orvaly/followupTalk';
 import 'dotenv/config';
 import { chromium, Browser } from 'playwright';
 import { randomUUID } from 'crypto';
@@ -138,6 +140,10 @@ const main = async () => {
     let callFollowUps: MeetingAction[] | null = null;
     /** true once the full list was offered in the call (not just a mid-call invite). */
     let followUpsFull = false;
+    /** Something Clarus offered to track, waiting for the owner's yes. */
+    let offer: { label: string, speaker: string, quote: string, at: number } | null = null;
+    /** Offered and never answered: suggested again after the call instead of lost. */
+    const unanswered: Array<{ label: string, speaker: string, quote: string }> = [];
     let shuttingDown = false;
     const shutdown = async (reason: string) => {
         if (shuttingDown) return; // e.g. kill button and auto-end racing
@@ -205,6 +211,18 @@ const main = async () => {
                         if (result.entries.length) Ledger.noteOnRecord(savedPath, result);
                     } catch (error) {
                         console.error('Could not write the decision ledger:', error);
+                    }
+                    // What this call taught it, and what it would suggest next.
+                    // After the ledger, so nothing already filed is suggested again.
+                    try {
+                        if (offer) unanswered.push(offer);
+                        const found = await Business.learn({
+                            record: JSON.parse(fs.readFileSync(savedPath, 'utf8')), recordFile: path.basename(savedPath),
+                            lines: cockpit.recentPeople(200), asked: unanswered, apiKey: apiKey ?? '',
+                        });
+                        console.log(`LEARNED >>> ${found.facts} fact(s), ${found.missed} decision(s) not in the ledger, ${found.open} still to decide`);
+                    } catch (error) {
+                        console.error('Could not learn from this call:', error);
                     }
                 }
             }
@@ -316,6 +334,16 @@ const main = async () => {
             console.log(`MENTION >>> ${decision.mention.speaker}: "${decision.mention.quote}"`);
             cockpit.addMention(decision.mention);
             record.log('owner-mentioned', `${decision.mention.speaker} said the room needs the owner: "${decision.mention.quote}"`, { ...decision.mention });
+        }
+        // It sounds like something else is being decided: offer, never add.
+        if (decision.spotted && !followUpOffer) {
+            if (offer) unanswered.push(offer);
+            offer = { ...decision.spotted, at: Date.now() };
+            const text = `[CLARUS] It sounds like you're also deciding: ${offer.label}. ${ownerName}, shall I track it?`;
+            console.log(`SPOTTED >>> ${offer.label}`);
+            cockpit.addNudge({ text, conditionId: null });
+            record.log('nudge-sent', `Offered to track: ${offer.label} (${offer.speaker}: "${offer.quote}")`, { text, offered: offer.label });
+            postToCall(text, undefined, false);
         }
         // Phase 18 M4: a decision that just closed is checked ONCE against
         // the project's ledger. On a contradiction the agent asks the room
@@ -449,7 +477,7 @@ const main = async () => {
         // Phase 10 M3: chat-mode briefing - the model collects the brief
         // conversationally and matches it against the calendar meetings.
         onBriefChat: nudger
-            ? (history, meetings, calendarConnected) => nudger.briefChat({ history, meetings, calendarConnected, joinsByCode: PLATFORM === 'orvaly' })
+            ? (history, meetings, calendarConnected, ids) => nudger.briefChat({ history, meetings, calendarConnected, joinsByCode: PLATFORM === 'orvaly', known: Business.forBriefing(ids) })
             : null,
 
         // Phase 3: the briefing screen submitted - fill the shared conditions
@@ -467,6 +495,8 @@ const main = async () => {
             scheduledStartIso = brief.meetingStart; // Phase 12: null unless picked from the calendar
             trackedEventId = brief.calendarEventId;
             wasBriefed = true;
+            Business.markUsed(brief.labels);
+            if (nudger) nudger.spotting = Business.view().on;
             record.briefed(brief);             // the audit trail starts here
             // Phase 14: the attendee list feeds follow-up recipient suggestions.
             // When the pick didn't carry it, fetch it by event id in the background.
@@ -1050,9 +1080,32 @@ const main = async () => {
         }, 7_000);
     };
 
+    /** The owner's yes or no to "shall I track it?". true = this line was the answer. */
+    let answeredWith = '';
+    const answerOffer = (text: string, speaker: string | undefined): boolean => {
+        if (!offer || !isOwner(speaker, ownerName) || orvaly?.isGuest(speaker)) return false;
+        if (Date.now() - offer.at > 2 * 60_000) { unanswered.push(offer); offer = null; return false; }
+        const said = readYesNo(text);
+        if (!said) return false;
+        const { label } = offer;
+        offer = null;
+        followUpAnsweredAt = Date.now(); // the same words arriving again are not a new request
+        answeredWith = text.toLowerCase();
+        if (said === 'no') {
+            record.log('owner-instruction', `${speaker} said not to track "${label}"`, { text, speaker, op: 'none', ok: true });
+            postToCall('[CLARUS] OK, I\'ll leave it.');
+            return true;
+        }
+        const result = cockpit.changeCondition({ op: 'add', label });
+        record.log('owner-instruction', `${speaker} said yes to tracking "${label}"`, { text, speaker, op: 'add', ok: result.ok });
+        postToCall(result.ok ? `[CLARUS] Done, tracking: ${label}.` : `[CLARUS] I couldn't: ${result.error}`);
+        return true;
+    };
+
     // Route one sentence said TO Clarus. The ledger question is checked first
     // so "what did we change on the vendor?" is never read as an instruction.
     const handleRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
+        if (answerOffer(text, speaker)) return true;
         const mine = isOwner(speaker, ownerName) && !orvaly?.isGuest(speaker);
         const before = record.events.length;
         const handled = routeRequest(text, speaker, replyTo);
@@ -1219,8 +1272,14 @@ const main = async () => {
         record.sawSpeaker(line.speaker); // first appearance = participant event
         // 12 Dec: the owner answering "shall I send these?" (or stopping the send).
         const forBoris = saysToBoris(line.text); // said to the coding agent: judged as talk, never acted on
-        if (!forBoris && (cancelFollowUps(line.text, line.speaker) || answerFollowUps(line.text, line.speaker))) {
+        if (!forBoris && (cancelFollowUps(line.text, line.speaker) || answerFollowUps(line.text, line.speaker) || answerOffer(line.text, line.speaker))) {
             followUpAnsweredAt = Date.now();
+            transcriptRecord.toClarus = true;
+            return;
+        }
+        // Orvaly's own copy of that answer came first: this is the same one, spoken.
+        if (answeredWith && Date.now() - followUpAnsweredAt < 20_000 && isOwner(line.speaker, ownerName) && answeredWith.includes(line.text.toLowerCase())) {
+            transcriptRecord.toClarus = true;
             return;
         }
         if (!followUpsAutoOffered && wasBriefed && isOwner(line.speaker, ownerName) && wrapsUp(line.text)) {

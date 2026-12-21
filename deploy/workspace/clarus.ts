@@ -29,6 +29,7 @@ const SAFE_LINES: Array<[RegExp, string]> = [
     [/^>>> PROBLEM: could not take a seat/, 'could not join the call'],
     [/^PROBLEM >>> Out of Anthropic API credit/, 'out of AI credit'],
     [/^RECORD SAVED >>>/, 'meeting saved'],
+    [/^LEARNED >>>/, 'learned from the call'],
     [/^=== Clarus bot shutting down/, 'finished'],
 ];
 /** The fixed phrase for a line, or null. Exported so the tests can try to get content through it. */

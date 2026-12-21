@@ -1,7 +1,8 @@
 import { Logger } from './Logger';
 import { aboutNextMeeting, wrapsUp, talksOfDates } from '../connectors/orvaly/followupTalk';
-import { Condition } from '../conditions';
+import { Condition, MAX_CONDITIONS } from '../conditions';
 import { MeetingAction } from './MeetingRecord';
+import { reallySaid, sameThing } from './BusinessMemory';
 
 /**
  * Nudger is the agent's decision brain (Phase 4 version).
@@ -58,6 +59,8 @@ export type LineDecision = {
     reasonAsk: NudgeDecision | null;
     /** Phase 5: the newest line named the owner in a way that needs them */
     mention: { speaker: string, quote: string } | null;
+    /** The room is deciding something that is not on the list: offer to track it */
+    spotted: { label: string, speaker: string, quote: string } | null;
 };
 
 /** Where the meeting stands against its scheduled length (from the briefing) */
@@ -99,6 +102,12 @@ export class Nudger {
     /** The condition the agent raised last, and when - what a "come back to that" refers to */
     private lastNudged: { id: string, at: number } | null = null;
     private creditPausedUntil = 0;
+    /** What it has offered to track this call: three at most, minutes apart, never the same one twice. */
+    private readonly offered: string[] = [];
+    private lastOfferAt = 0;
+    private static readonly OFFER_GAP_MS = 3 * 60_000;
+    /** Off when the owner turned learning off. */
+    public spotting = true;
 
     constructor(args: { botId: string, apiKey: string, conditions: Condition[] }) {
         this.apiKey = args.apiKey;
@@ -169,7 +178,7 @@ export class Nudger {
         transcript: Array<{ speaker: string, text: string, ts?: string }>,
         time: TimeState,
     }): Promise<LineDecision> {
-        const quiet: LineDecision = { nudge: null, resolvedIds: [], revisedIds: [], reopenedIds: [], heldIds: [], releasedIds: [], rationaleIds: [], reasonAsk: null, mention: null };
+        const quiet: LineDecision = { nudge: null, resolvedIds: [], revisedIds: [], reopenedIds: [], heldIds: [], releasedIds: [], rationaleIds: [], reasonAsk: null, mention: null, spotted: null };
         // Phase 13: closed conditions are NOT frozen until the meeting ends -
         // the room revises decisions ("50" → "actually, make it 80"), so the
         // brain keeps watching even when everything is closed.
@@ -403,11 +412,26 @@ export class Nudger {
 
             // 3. Phase 5: pass along an owner mention, but only when a name was briefed.
             const mention = this.ownerName ? decision.mention : null;
-            return { nudge, resolvedIds, revisedIds, reopenedIds, heldIds, releasedIds, rationaleIds, reasonAsk, mention };
+            // 4. Something else is being decided. One question at a time: never
+            //    alongside a nudge or while a yes/no is waiting for its answer.
+            let spotted: LineDecision['spotted'] = null;
+            const s = decision.spotted;
+            const waiting = this.conditions.some((c) => c.status === 'open' && c.askedToConfirm && Date.now() - c.askedToConfirm.at < 2 * 60_000);
+            if (s && this.mayOffer() && !nudge && !reasonAsk && !waiting && reallySaid(s.quote, s.speaker, args.transcript)
+                && ![...this.conditions.map((c) => c.label), ...this.offered].some((l) => sameThing(l, s.label))) {
+                this.offered.push(s.label);
+                this.lastOfferAt = this.lastNudgeAt = Date.now();
+                spotted = s;
+            }
+            return { nudge, resolvedIds, revisedIds, reopenedIds, heldIds, releasedIds, rationaleIds, reasonAsk, mention, spotted };
         } catch (error) {
             this.logger.error({ message: 'Nudge decision failed', data: error });
             return quiet;
         }
+    }
+
+    private mayOffer(): boolean {
+        return this.spotting && Boolean(this.ownerName) && this.offered.length < 3 && this.conditions.length < MAX_CONDITIONS && Date.now() - this.lastOfferAt >= Nudger.OFFER_GAP_MS;
     }
 
     /** The instructions sent with every call, rebuilt so they always show live condition and time state */
@@ -558,6 +582,16 @@ export class Nudger {
             `   If the answer after it is yes from ${this.ownerName || 'the owner'} ("yes", "yes Clarus", "correct", "that is right"), it is "closed" with`,
             '   that outcome and their yes as the evidence. If they say no or correct it, follow what they say.',
             '   A yes that is plainly answering something else does not count.',
+            ...(this.mayOffer() ? [
+                '',
+                '2c. SPOT A NEW DECISION. Is the room, in the last few lines, trying to settle something that',
+                '   matters to the business (money, dates, scope, who owns what, which option) and that NONE of',
+                '   the conditions above covers? Then set "spotted": label = the outcome needed in a few words',
+                '   ("Price for the pilot"), with the speaker and exact words that show it. At least two people',
+                '   discussing it, or one clearly asking for a decision. NOT an idea floated in passing, not a',
+                '   task, not call logistics, and not part of a condition already listed. Usually it is null.',
+                this.offered.length ? `   Already offered, never again: ${this.offered.join('; ')}.` : '',
+            ].filter(Boolean) : []),
             ...mentionTask,
             '',
             'Reply with ONLY strict JSON on one line, no other text, exactly this shape:',
@@ -565,6 +599,7 @@ export class Nudger {
             '   "why": "...", "heldOn": "<only when held>", "evidence": [{"speaker": "<name>", "quote": "<their exact words>"}],',
             '   "rationale": "...", "rationaleEvidence": {"speaker": "<name>", "quote": "<their exact words>"}}, ...],',
             ' "reasonAsk": {"conditionId": "<id>", "message": "[CLARUS] ..."},',
+            ...(this.mayOffer() ? [' "spotted": {"label": "...", "speaker": "<name>", "quote": "<their exact words>"} | null,'] : []),
             ' "nudge": {"conditionId": "<id>", "message": "[CLARUS] ...", "confirms": "<only for 2b>"}' + (this.ownerName ? ',' : '}'),
             ...(this.ownerName ? [' "mention": {"speaker": "<name>", "quote": "<their exact words>"}}'] : []),
             'Include EVERY condition in "conditions": open ones as "open", "held" or "closed"; held ones as',
@@ -708,6 +743,8 @@ export class Nudger {
         calendarConnected?: boolean,
         /** Orvaly: Clarus joins with a code given afterwards, so no link is ever needed */
         joinsByCode?: boolean,
+        /** What Clarus already knows, and what is waiting to be decided */
+        known?: string[],
     }): Promise<{
         reply: string,
         proposeMeeting: number | null,
@@ -800,6 +837,7 @@ export class Nudger {
             '',
             ...calendarLines,
             '',
+            ...(args.known?.length ? [...args.known, ''] : []),
             `Today is ${new Date().toISOString().slice(0, 10)} (times are UTC).`,
             '',
             'Reply with ONLY strict JSON on one line, exactly this shape:',
@@ -833,6 +871,8 @@ export class Nudger {
             if (!response.ok) {
                 const errorBody = await response.text().catch(() => '(no body)');
                 this.logger.error({ message: `Anthropic API error ${response.status} (brief chat)`, data: errorBody });
+                if (/credit balance/i.test(errorBody)) return { reply: 'I have run out of AI credit, so I cannot think right now. Top up the Anthropic account and I will carry on by myself.', proposeMeeting: null, showList: false, proposeConditions: null, brief: null };
+                if (response.status === 401) return { reply: 'My AI key is not being accepted. Check it in Settings.', proposeMeeting: null, showList: false, proposeConditions: null, brief: null };
                 return null;
             }
             const data = await response.json() as { content?: Array<{ type: string, text?: string }> };
@@ -1168,6 +1208,7 @@ export class Nudger {
         reasonAsk: { conditionId: string, message: string } | null,
         nudge: { conditionId: string, message: string, confirms?: string } | null,
         mention: { speaker: string, quote: string } | null,
+        spotted: { label: string, speaker: string, quote: string } | null,
     } | null {
         const cleaned = Nudger._extractJson(text);
         if (cleaned === null) {
@@ -1180,6 +1221,7 @@ export class Nudger {
                 nudge?: { conditionId?: unknown, message?: unknown, confirms?: unknown } | null,
                 reasonAsk?: { conditionId?: unknown, message?: unknown } | null,
                 mention?: { speaker?: unknown, quote?: unknown } | null,
+                spotted?: { label?: unknown, speaker?: unknown, quote?: unknown } | null,
             };
             const conditions = (Array.isArray(parsed.conditions) ? parsed.conditions : [])
                 .filter((item): item is { id: string, status?: unknown, reason?: unknown, why?: unknown, heldOn?: unknown, evidence?: unknown, rationale?: unknown, rationaleEvidence?: unknown } =>
@@ -1218,7 +1260,11 @@ export class Nudger {
                 && typeof parsed.mention.quote === 'string' && parsed.mention.quote.trim())
                 ? { speaker: parsed.mention.speaker, quote: parsed.mention.quote }
                 : null;
-            return { conditions, nudge, reasonAsk, mention };
+            const sp = parsed.spotted;
+            const spotted = (sp && typeof sp.label === 'string' && sp.label.trim() && typeof sp.speaker === 'string' && typeof sp.quote === 'string')
+                ? { label: sp.label.trim().slice(0, 120), speaker: sp.speaker, quote: sp.quote }
+                : null;
+            return { conditions, nudge, reasonAsk, mention, spotted };
         } catch {
             this.logger.warn({ message: 'Could not parse decision JSON', data: cleaned });
             return null;
