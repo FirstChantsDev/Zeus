@@ -347,6 +347,14 @@ const askModel = async (apiKey, system, user, maxTokens) => {
  * Needs a key - there is no honest way to spot a contradiction without
  * reading the decisions, so with no key nothing is flagged.
  */
+/** "Next meeting: Monday 21 December", agreed on an earlier day: that meeting is
+ *  this one, or has been and gone. A new date does not contradict it (21 Dec). */
+const isSpentMeetingDate = (e) => {
+    const words = `${e.statement || ''} ${e.conditionLabel || ''}`;
+    return /\b(?:next|follow[- ]?up)\s+(?:follow[- ]?up\s+)?(?:meeting|call|session)\b/i.test(words)
+        && String(e.date || '').slice(0, 10) < new Date().toISOString().slice(0, 10);
+};
+
 const detectClashes = async (justRecorded, apiKey) => {
     if (!apiKey) return [];
     const ledger = readLedger();
@@ -355,7 +363,7 @@ const detectClashes = async (justRecorded, apiKey) => {
     for (const project of projects) {
         const fresh = justRecorded.filter((e) => e.project === project).map((e) => ledger.entries.find((x) => x.id === e.id)).filter((e) => e && isCurrentPosition(e));
         const freshIds = new Set(fresh.map((e) => e.id));
-        const earlier = ledger.entries.filter((e) => e.project === project && !freshIds.has(e.id) && isCurrentPosition(e));
+        const earlier = ledger.entries.filter((e) => e.project === project && !freshIds.has(e.id) && isCurrentPosition(e) && !isSpentMeetingDate(e));
         if (fresh.length === 0 || earlier.length === 0) continue;
         const system = [
             'Punctuation rule: NEVER use an em dash ("\u2014") anywhere you write. Use a comma, full stop, or hyphen instead.',
@@ -484,6 +492,8 @@ const appendRecordEvent = (recordPath, event) => {
  * meeting's record - the Phase 14 action layer, so it is editable and
  * goes nowhere until the owner approves it. A fixed template, no API call.
  */
+/** The draft as an email the page can open in the owner's own Outlook. */
+const asEmail = (a) => ({ to: ((a.recipients || [])[0] || {}).email || '', subject: a.title, body: a.body });
 const draftAskDecider = (clashId, recordsDirectory) => {
     const clash = openClashes('').find((c) => c.id === clashId);
     if (!clash) return { ok: false, status: 404, error: 'clash not found' };
@@ -494,14 +504,14 @@ const draftAskDecider = (clashId, recordsDirectory) => {
     try { record = JSON.parse(fs.readFileSync(recordPath, 'utf8')); } catch { return { ok: false, status: 404, error: 'meeting record not found' }; }
     record.actions = Array.isArray(record.actions) ? record.actions : [];
     const existing = record.actions.find((a) => a.clashId === clashId);
-    if (existing) return { ok: true, recordFile: newer.sourceRecord, actionId: existing.id };
+    if (existing) return { ok: true, recordFile: newer.sourceRecord, actionId: existing.id, email: asEmail(existing) };
     const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
     const name = clean(newer.decider);
     const attendee = (record.attendees || []).find((a) => name && clean(a.name).toLowerCase().includes(name.toLowerCase()));
     const action = {
         id: `a${record.actions.length + 1}`,
         type: 'email',
-        title: `Ask ${name || 'the decider'} which decision stands`,
+        title: `${clash.project}: which decision stands?`,
         body: [
             `Hi ${name || 'there'},`,
             '',
@@ -528,7 +538,7 @@ const draftAskDecider = (clashId, recordsDirectory) => {
     } catch {
         return { ok: false, status: 500, error: 'could not save the draft' };
     }
-    return { ok: true, recordFile: newer.sourceRecord, actionId: action.id };
+    return { ok: true, recordFile: newer.sourceRecord, actionId: action.id, email: asEmail(action) };
 };
 
 /**
@@ -539,7 +549,7 @@ const draftAskDecider = (clashId, recordsDirectory) => {
  * The room answers; Clarus never settles it.
  */
 const checkClosure = async (closure, currentEntries, apiKey) => {
-    const candidates = (currentEntries || []).filter(isCurrentPosition).slice(0, 40);
+    const candidates = (currentEntries || []).filter((e) => isCurrentPosition(e) && !isSpentMeetingDate(e)).slice(0, 40);
     if (!apiKey || candidates.length === 0) return null;
     const system = [
         'Punctuation rule: NEVER use an em dash ("\u2014") anywhere you write. Use a comma, full stop, or hyphen instead.',

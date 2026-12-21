@@ -15,7 +15,7 @@ import type { FinishedCaptionLine } from '../../procedures/captions-procedure';
 
 export interface OrvalyMeetingOptions {
     client: OrvalyClient;
-    onFinishedLine: (line: FinishedCaptionLine) => void;
+    onFinishedLine: (line: FinishedCaptionLine & { fromAgent?: boolean }) => void;
     /**
      * Orvaly's stitched "said to the agent" sentence. Use it for requests
      * like recap: the transcript may split "Clarus." from "can you recap"
@@ -69,6 +69,11 @@ export class OrvalyMeeting {
         const owner = this.agentOwners.get(key);
         return Boolean(owner) && !this.team.has(owner!.toLowerCase());
     }
+    /** Is this name one of the AI agents in the call? An address carries only its call name ("Boris"). */
+    isAgent(name: string | undefined) {
+        const key = (name ?? '').trim().toLowerCase();
+        return Boolean(key) && [...this.agentOwners.keys()].some((k) => k === key || k.split('·')[0].trim() === key);
+    }
     /** Each agent's owner (Orvaly's agent.owner), and the people Orvaly marks as the owner's own team. */
     private agentOwners = new Map<string, string>();
     private team = new Set<string>();
@@ -85,6 +90,8 @@ export class OrvalyMeeting {
         this.log = o.log ?? ((m) => console.log(`ORVALY >>> ${m}`));
     }
 
+    /** Orvaly's own word for why the seat ended: call_ended, owner_left, removed, owner_unconfirmed... */
+    endReason = '';
     stop() { this.stopped = true; if (this.status !== 'ended') this.status = 'stopped'; }
 
     async sendMessage(text: string) {
@@ -148,9 +155,16 @@ export class OrvalyMeeting {
                 const address = readAddressed(res);
                 if (address && !this.seenAddresses.has(address.id)) {
                     this.seenAddresses.add(address.id);
-                    this.o.onAddressed?.(address);
+                    // Another agent naming Clarus is not a person asking it something
+                    // (21 Dec: Boris introduced itself and Clarus answered as if asked).
+                    if (!this.isAgent(address.by)) this.o.onAddressed?.(address);
                 }
-                if (isCallEnded(res)) { this.status = 'ended'; this.log('Orvaly reports the call has ended.'); break; }
+                if (isCallEnded(res)) {
+                    this.status = 'ended';
+                    this.endReason = /"end_reason"\s*:\s*"([^"]+)"/.exec(resultText(res))?.[1] ?? 'none given';
+                    this.log(`Clarus's place in the call has ended (reason: ${this.endReason}).`);
+                    break;
+                }
                 if (isNotTranscribing(res)) {
                     this.status = 'not-transcribing';
                     if (!warnedNotTranscribing) {
@@ -169,7 +183,7 @@ export class OrvalyMeeting {
                         if (this.seen.has(c.id)) continue;
                         this.seen.add(c.id);
                         this.stats.lines++;
-                        this.o.onFinishedLine({ speaker: c.speaker ?? 'Someone', text: c.text, ts: c.ts ?? new Date().toISOString() });
+                        this.o.onFinishedLine({ speaker: c.speaker ?? 'Someone', text: c.text, ts: c.ts ?? new Date().toISOString(), ...(c.origin === 'agent' ? { fromAgent: true } : {}) });
                     }
                 }
             } catch (e: any) {

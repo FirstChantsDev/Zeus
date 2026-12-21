@@ -55,6 +55,22 @@ export type UpcomingMeeting = {
     /** Phase 14: who is invited - Calendars.Read already returns this.
      *  Used only to suggest follow-up recipients; never shown pre-meeting. */
     attendees?: Array<{ name: string, email: string | null }>;
+    /** 21 Dec: what the invite says the meeting is for, without the joining
+     *  details. '' when it says nothing. Used to suggest what to decide. */
+    description?: string;
+};
+
+/** The invite's own words: joining details, links and blank padding removed. */
+export const cleanDescription = (raw: string): string => {
+    const text = raw.replace(/\r/g, '').replace(/\u00a0/g, ' ');
+    // Teams, Zoom and Meet all put their block below the person's own words.
+    const cut = text.search(/^\s*(?:_{10,}|-{20,}|\.{20,}|Microsoft Teams(?: meeting)?\b|Join (?:the meeting now|on your computer|Zoom Meeting|with Google Meet)|.{0,60}is inviting you to a scheduled Zoom meeting)/im);
+    return (cut >= 0 ? text.slice(0, cut) : text)
+        .replace(/<?https?:\/\/\S+>?/g, ' ')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n\s*\n+/g, '\n')
+        .trim()
+        .slice(0, 1500);
 };
 
 /** What the cockpit needs from a calendar - the harness fakes this shape */
@@ -247,7 +263,7 @@ export class CalendarConnector implements CalendarLike {
             + `?startDateTime=${encodeURIComponent(now.toISOString())}`
             + `&endDateTime=${encodeURIComponent(horizon.toISOString())}`
             + '&$orderby=start/dateTime&$top=25'
-            + '&$select=subject,start,end,isOnlineMeeting,onlineMeeting,attendees';
+            + '&$select=subject,start,end,isOnlineMeeting,onlineMeeting,attendees,body';
 
         const merged: UpcomingMeeting[] = [];
         let anySucceeded = false;
@@ -260,7 +276,7 @@ export class CalendarConnector implements CalendarLike {
                     headers: {
                         authorization: `Bearer ${token}`,
                         // Graph returns start/end in this zone; UTC keeps parsing simple.
-                        prefer: 'outlook.timezone="UTC"',
+                        prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"',
                     },
                 });
                 if (!response.ok) {
@@ -310,14 +326,14 @@ export class CalendarConnector implements CalendarLike {
         const accounts = await this.msal.getTokenCache().getAllAccounts();
         if (accounts.length === 0) throw new Error('Calendar is not connected.');
         const url = `https://graph.microsoft.com/v1.0/me/events/${encodeURIComponent(id)}`
-            + '?$select=subject,start,end,isCancelled,isOnlineMeeting,onlineMeeting,attendees';
+            + '?$select=subject,start,end,isCancelled,isOnlineMeeting,onlineMeeting,attendees,body';
         let lastError: unknown = null;
         let anyAnswered = false;
         for (const account of accounts) {
             const token = await this.accessTokenFor(account);
             if (!token) { lastError = new Error(`Sign-in for ${account.username} has expired.`); continue; }
             const response = await fetch(url, {
-                headers: { authorization: `Bearer ${token}`, prefer: 'outlook.timezone="UTC"' },
+                headers: { authorization: `Bearer ${token}`, prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"' },
             });
             if (response.status === 404) { anyAnswered = true; continue; } // not this mailbox - try the next
             if (!response.ok) {
@@ -434,6 +450,7 @@ export class CalendarConnector implements CalendarLike {
         end?: { dateTime?: string },
         onlineMeeting?: { joinUrl?: string } | null,
         attendees?: Array<{ emailAddress?: { name?: string, address?: string } }>,
+        body?: { content?: string } | null,
     }): UpcomingMeeting {
         const start = event.start?.dateTime ? `${event.start.dateTime}Z`.replace(/Z+$/, 'Z') : '';
         const end = event.end?.dateTime ? `${event.end.dateTime}Z`.replace(/Z+$/, 'Z') : '';
@@ -454,6 +471,7 @@ export class CalendarConnector implements CalendarLike {
                     email: a.emailAddress?.address ?? null,
                 }))
                 .filter((a) => a.name),
+            description: cleanDescription(event.body?.content ?? ''),
         };
     }
 }

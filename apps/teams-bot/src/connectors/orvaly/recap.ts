@@ -24,7 +24,13 @@ const RECAP_WORDS = "(recap|sum ?up|summar(?:y|ise|ize)|where are we|how are we 
 // because Clarice is also a real colleague's name: "Clarice from finance will
 // send the status" must not post a recap.
 // 12 Dec, real Orvaly: also "Klaus" and "Claris" for "Clarus".
-export const MISHEARD_CLARUS = '(?:clar(?:ice|isse|is|es)|[ck]laus|clorus)';
+export const MISHEARD_CLARUS = '(?:[ck]lar(?:a|e|ice|ace|isse?|is|es|ys|os|as|iss|ence|us)|[ck]laus|clorus|clarence|taras)';
+
+/** Calvin's coding agent, "Boris", sits in the same call (21 Dec): words said to it are not for Clarus. */
+const BORIS = '(?:bor+is|bor[aeou]s|burr?is|morris|doris|norris|horace)';
+export const saysToBoris = (text: string) =>
+    new RegExp(`^\\W*(?:(?:hey|hi|ok(?:ay)?|so|um|uh|and|right|yes|yeah|thanks|then|now)\\W+){0,3}${BORIS}\\b|\\b${BORIS}\\s*[,?]|\\b(?:ask|tell)\\s+${BORIS}\\b`, 'i').test(text)
+    && !new RegExp(`\\b(?:clarus|${MISHEARD_CLARUS})\\b`, 'i').test(text);
 
 export const isRecapRequest = (text: string, callName = 'clarus') =>
     new RegExp(`\\b${callName}\\b[\\s\\S]{0,40}\\b${RECAP_WORDS}\\b`, 'i').test(text)
@@ -69,7 +75,7 @@ const ASKING = /\?|\b(what|what'?s|which|how many|how much|any|anything|where|li
 const EARLIER_MEETING = /\b(last time|last (?:week|month|meeting|call)|previous(?:ly)?|earlier (?:meeting|call)|before today|in the past|past meetings?|other meetings?|history|ledger|back (?:in|when))\b/i;
 const NAMES_A_TOPIC = /\b(decide[ds]?|agree[ds]?|chose|chosen|choose|pick(?:ed)?|settle[ds]?|land(?:ed)?|go(?:ing)? with|went with)\b[^.?!]{0,12}\b(about|on|for|regarding|with)\s+(?!this (?:call|meeting)\b|today\b|so far\b)\w/i;
 // Changes to the list and questions about a document go elsewhere.
-const CHANGES_THE_LIST = /\b(add|create|remove|drop|delete|change|edit|rename|reword|amend|scrap|put)\b/i;
+const CHANGES_THE_LIST = /\b(add(?:ing)?|(?:another|one more|a new|an extra) (?:decision|condition)|create|remove|drop|delete|change|edit|rename|reword|amend|scrap|put)\b/i;
 const ABOUT_A_DOCUMENT = /\b(documents?|docs?|scope|files?|roadmap|deck|proposal|spec|brief|write-?up)\b[^.?!]{0,25}\b(say|says|said|mention|mentions|cover|covers)\b/i;
 
 export const classifyRequest = (text: string): 'recap' | 'ledger' | null => {
@@ -81,6 +87,26 @@ export const classifyRequest = (text: string): 'recap' | 'ledger' | null => {
     if (LEDGER_QUESTION.test(text)) return THIS_CALL.test(text) ? 'recap' : 'ledger';
     return asksForRecap(text) ? 'recap' : null;
 };
+
+/**
+ * Speech-to-text writes "Clarus" a dozen ways: Clace, Clar, Cars, Class, Cris,
+ * Faris, Paris, Laras (all 21 Dec). Listing them never catches up, so: a
+ * word shaped like "Clarus", at the start of a request, is Clarus. Only when a
+ * request follows, and never when it is someone actually in the call.
+ */
+const SHAPED_LIKE_CLARUS = /^(?:[ckg]?l+[ae]+r*[aeiou]*[sc]+e?|[ckg]l+[ae]+r+[aeiou]*[sc]*e?|[cfp]ari?s|[cfp]aris|c+h?ris|class|[ckg]laus|[ckg]?lar+[aeiou]*s?)$/i;
+const A_REQUEST = /^(?:\W|\b(?:please|um+|uh+|er+)\b)*(?:(?:can|could|would|will|did|do) (?:you|we)|you (?:wanna|want to|can|could))\b|^(?:\W|\b(?:please|um+|uh+|er+)\b)*(?:please|put|add|update|show|give|tell|close|mark|recap|summari[sz]e|remove|change|send|book|read|list|track|what|where|which|who|how|did you|do we|are we)\b/i;
+export const heardAsClarus = (text: string, people: string[] = []): string | null => {
+    const m = /^(\W*(?:(?:hey|hi|ok(?:ay)?|so|yeah|yes|and|um+|uh+|right|thanks|now)\W+){0,4})([a-z']+)\b[\s,.!?-]*([\s\S]*)$/i.exec(text.trim());
+    if (!m || !SHAPED_LIKE_CLARUS.test(m[2]) || !A_REQUEST.test(m[3])) return null;
+    if (people.some((p) => p.trim().split(/\s+/)[0].toLowerCase() === m[2].toLowerCase())) return null;
+    return `${m[1]}Clarus, ${m[3]}`;
+};
+
+/** "Clarus, close that decision", "you can close our last decision now", "mark that as done" */
+export const asksToClose = (text: string) =>
+    /\b(?:close|mark|tick)\b[^.?!]{0,40}\b(?:decisions?|conditions?|that|it|one|off|closed|done|decided)\b/i.test(text)
+    && !/\b(?:don'?t|do not|not yet|open|reopen)\b/i.test(text);
 
 /** Does a transcript line say Clarus's name (or a mishearing said TO it)? */
 export const namesAgent = (text: string, callName = 'clarus') =>
@@ -108,7 +134,11 @@ export const ledgerQuestion = (text: string, callName = 'clarus') =>
 export const buildRecap = (conditions: Condition[]): string => {
     if (!conditions.length) return "I haven't been given any decisions to track yet.";
     const line = (c: Condition) => {
-        if (c.status === 'closed') return `Decided: ${c.label}${c.note ? ` - ${c.note}` : ''}${c.rationale ? ` (reason: ${c.rationale})` : ''}`;
+        // One short line each (Evan's scores, 21 Dec: posts had grown four times
+        // longer). The reasons and quotes are on the board and in the ledger.
+        const note = (c.note ?? '').trim();
+        const short = note.length > 90 ? `${note.slice(0, 90).replace(/\s+\S*$/, '')}...` : note;
+        if (c.status === 'closed') return `Decided: ${c.label}${short ? ` - ${short}` : ''}`;
         if (c.status === 'held') return `Not final yet: ${c.label} - waiting on ${c.heldOn ?? 'a condition'}`;
         return `Still open: ${c.label}`;
     };

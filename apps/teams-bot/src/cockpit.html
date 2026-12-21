@@ -848,6 +848,12 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
 
 <!-- ══ ATTENTION (Phase 5) - shown only when the room says it needs the owner ══ -->
 <div class="attention-strip" id="attention" style="display:none"></div>
+<div class="attention-strip" id="rejoin" style="display:none"><div class="mention">
+  <span class="mention-tag">CLARUS IS OUT OF THE CALL</span>
+  <span class="mention-quote">Your board is safe. In Orvaly press <b>Bring my agent</b>, then paste the message here.</span>
+  <input id="rejoinCode" aria-label="Paste the Bring my agent message" placeholder="Paste it here" style="flex:1;min-width:180px;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--blue-bd);border-radius:10px;background:#fff">
+  <button class="join-btn" onclick="rejoinCall()">Bring back</button><span id="rejoinErr" role="alert" style="color:var(--red)"></span>
+</div></div>
 
 <main>
   <section class="panel" id="conditions">
@@ -1111,7 +1117,7 @@ function renderDashboard(sum){
 // ══ BRIEFING - chat only ═══════════════════════════════════
 // The form is gone: the chat gathers the meeting, the conditions and the
 // context, and the server accepts the brief when the owner confirms.
-const MAX_CONDITIONS = 5;
+const MAX_CONDITIONS = 8;
 // A meeting happening RIGHT NOW says so - you can send the agent into a
 // call that's already in progress and it joins immediately.
 const calWhen = (iso, mins) => {
@@ -1152,8 +1158,10 @@ async function bcIntro(){
         const meetings = ((await (await fetch('/calendar/meetings')).json()).meetings) || [];
         const linked = meetings.filter((m) => m.joinUrl).length;
         calLine = linked
-          ? `Calendar connected (${s.account}) - I can see ${linked} upcoming Teams meeting${linked === 1 ? '' : 's'}, so just describe the one you mean.`
-          : `Calendar connected (${s.account}) - but I see no Teams meetings in the next two weeks. If yours is on a different account, paste its link instead.`;
+          ? `Calendar connected (${s.account}) - I can see ${linked} upcoming Teams meeting${linked === 1 ? '' : 's'}, so just name the one you mean and I'll read its invite for what you need to decide.`
+          : meetings.length
+          ? `Calendar connected (${s.account}) - I can see ${meetings.length} upcoming meeting${meetings.length === 1 ? '' : 's'}. Name one and I'll read its invite for what you need to decide.`
+          : `Calendar connected (${s.account}) - but I see no meetings in the next two weeks. If yours is on a different account, paste its link instead.`;
       }catch(e){
         calLine = 'Calendar connected, but I could not read it just now - you can still paste the meeting link.';
       }
@@ -1452,9 +1460,11 @@ function renderHeader(state){
   const text = document.getElementById('liveText');
   if(!state.briefed){ badge.className='live warn'; text.textContent='AWAITING YOUR BRIEF'; }
   else if(state.meetingStatus === 'in-meeting'){ badge.className='live'; text.textContent='AGENT IN MEETING'; }
+  else if(state.meetingStatus === 'dropped'){ badge.className='live bad'; text.textContent='OUT OF THE CALL'; }
   else if(state.meetingStatus === 'lobby'){ badge.className='live warn'; text.textContent='AGENT IN LOBBY'; }
   else if(state.meetingStatus === 'scheduled'){ badge.className='live warn'; text.textContent='SCHEDULED - JOINS BEFORE START'; }
   else { badge.className='live warn'; text.textContent='AGENT CONNECTING…'; }
+  document.getElementById('rejoin').style.display = state.meetingStatus === 'dropped' ? '' : 'none';
   if(state.meetingName){ document.getElementById('hdrMeet').textContent = state.meetingName; }
   // Phase 5: the cockpit belongs to whoever briefed the agent.
   if(state.ownerName){
@@ -1475,6 +1485,14 @@ function renderHeader(state){
 
 // The kill switch: confirms, tells the bot to shut down, then marks the
 // cockpit dead. The process exits moments later, so polling stops too.
+async function rejoinCall(){
+  const err = document.getElementById('rejoinErr'), box = document.getElementById('rejoinCode');
+  err.textContent = '';
+  try{
+    const r = await (await fetch('/rejoin', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ code: box.value }) })).json();
+    if(r.ok){ box.value = ''; err.textContent = 'Going back in. Admit Clarus from the lobby.'; } else { err.textContent = r.error; }
+  }catch(e){ err.textContent = 'Could not reach Clarus.'; }
+}
 let killed = false;
 async function killBot(){
   if(!confirm('Shut the agent down? It leaves the meeting and stops making API calls.')) return;
@@ -1545,7 +1563,7 @@ function clashCardHtml(c){
       <button class="clash-btn" data-clash="${esc(c.id)}" onclick="clashAskDecider(this.dataset.clash)">Ask the decider</button>
       <button class="clash-btn quiet" data-clash="${esc(c.id)}" onclick="clashDismiss(this.dataset.clash)">Not a clash, both stand</button>
     </div>
-    <div class="clash-note">Clarus flags the clash; you decide. The other decision is marked Superseded and kept, never deleted. "Ask the decider" drafts a message for you to approve. Nothing is sent.</div>
+    <div class="clash-note">Clarus flags the clash; you decide. The other decision is marked Superseded and kept, never deleted. "Ask the decider" opens a drafted email in your Outlook. Nothing is sent until you press Send.</div>
   </div>`;
 }
 const clashPost = async (url, body) => {
@@ -1567,7 +1585,16 @@ async function clashDismiss(clashId){
   loadLedger();
 }
 async function clashAskDecider(clashId){
+  // Opened before the request, inside the click, or the browser blocks it as a pop-up.
+  const tab = window.open('', '_blank');
   const r = await clashPost('/ledger/ask-decider', { clashId });
+  if(r && r.ok && r.email && tab){
+    const work = sendInfo && sendInfo.sender && !/@(outlook|hotmail|live|msn)\./i.test(sendInfo.sender);
+    const q = ['to', 'subject', 'body'].filter((k) => r.email[k]).map((k) => k + '=' + encodeURIComponent(r.email[k])).join('&');
+    tab.location.href = 'https://outlook.' + (work ? 'office.com' : 'live.com') + '/mail/0/deeplink/compose?' + q;
+    return;
+  }
+  if(tab) tab.close();
   if(r && r.ok && r.recordFile){ openLedgerRecord(r.recordFile); } // the draft waits there for approval
 }
 

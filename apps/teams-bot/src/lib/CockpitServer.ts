@@ -14,7 +14,7 @@ import { loadAuth as loadOrvalyAuth } from '../connectors/orvaly/auth';
  *  (wired to Nudger.briefChat in gate.ts; null when there's no API key). */
 export type BriefChatHandler = (
     history: Array<{ from: 'owner' | 'agent', text: string }>,
-    meetings: Array<{ index: number, subject: string, start: string, durationMinutes: number, hasTeamsLink: boolean, account: string | null }>,
+    meetings: Array<{ index: number, subject: string, start: string, durationMinutes: number, hasTeamsLink: boolean, account: string | null, description?: string }>,
     calendarConnected: boolean,
 ) => Promise<{
     reply: string,
@@ -51,6 +51,8 @@ export type TranscriptRecord = {
     ts: string;
     /** true if this line closed one of the owner's conditions */
     hit: boolean;
+    /** Said by an AI agent, not a person: shown on the board, never judged. */
+    fromAgent?: boolean;
 };
 
 /** The owner's typed brief, exactly as submitted from the briefing screen */
@@ -155,12 +157,14 @@ export class CockpitServer {
     /** Called ONCE with the owner's brief when POST /setup accepts it */
     private readonly onSetup: (brief: Brief) => void;
     /** Kill switch: called when the owner presses the cockpit's Kill bot button */
-    private readonly onShutdown: () => void;
+    private readonly onShutdown: (restarting: boolean) => void;
     /** Live condition editing: called after POST /conditions mutates the board,
      *  so the caller can audit-log the change and re-judge the transcript. */
     private readonly onConditionsChanged: (change: ConditionChange) => void;
 
-    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'unknown' = 'connecting';
+    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'unknown' = 'connecting';
+    /** Set while Clarus is out of the call and waiting for a new code. */
+    private onNewCode: ((code: string) => void) | null = null;
     private briefed = false;
     private briefedAt: string | null = null;
     private meetingName: string | null = null;
@@ -184,7 +188,7 @@ export class CockpitServer {
         meetingUrl: string,
         onCommand: (instruction: string) => void,
         onSetup: (brief: Brief) => void,
-        onShutdown: () => void,
+        onShutdown: (restarting: boolean) => void,
         onConditionsChanged?: (change: ConditionChange) => void,
         calendar?: CalendarLike | null,
         onBriefChat?: BriefChatHandler | null,
@@ -208,7 +212,7 @@ export class CockpitServer {
      */
 
     /** Records a finished caption line. Returns the record so the caller can flag it as a hit later. */
-    public addTranscriptLine(line: { speaker: string, text: string, ts: string }): TranscriptRecord {
+    public addTranscriptLine(line: { speaker: string, text: string, ts: string, fromAgent?: boolean }): TranscriptRecord {
         const record: TranscriptRecord = { ...line, hit: false };
         this.transcript.push(record);
         if (this.transcript.length > CockpitServer.MAX_TRANSCRIPT_LINES) {
@@ -227,6 +231,12 @@ export class CockpitServer {
         });
     }
 
+    /** The last few lines said by PEOPLE - what decisions are judged on. On
+     *  21 Dec a note from another company's agent reopened a decision. */
+    public recentPeople(count: number): TranscriptRecord[] {
+        return this.transcript.filter((l) => !l.fromAgent).slice(-count);
+    }
+
     /** The last few transcript lines - context for steer execution */
     public recentTranscript(count: number): TranscriptRecord[] {
         return this.transcript.slice(-count);
@@ -243,7 +253,26 @@ export class CockpitServer {
     }
 
     /** Lets the cockpit header show where the agent is (scheduled / lobby / in meeting) */
-    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'unknown') {
+    /** Out of the call and can't get back alone: the board asks for a new code. null = gave up waiting. */
+    public waitForCode(ms: number): Promise<string | null> {
+        this.meetingStatus = 'dropped';
+        return new Promise((resolve) => {
+            const done = (code: string | null) => { clearTimeout(timer); this.onNewCode = null; resolve(code); };
+            const timer = setTimeout(() => done(null), ms);
+            this.onNewCode = done;
+        });
+    }
+
+    /** Carrying on after a restart: what the board showed before it. */
+    public carry() { return { nudges: this.nudges, mentions: this.mentions, transcript: this.transcript, meetingJoinedAt: this.meetingJoinedAt }; }
+    public resume(from: Partial<ReturnType<CockpitServer['carry']>>) {
+        this.nudges.unshift(...(from.nudges ?? []));
+        this.mentions.unshift(...(from.mentions ?? []));
+        this.transcript.unshift(...(from.transcript ?? []));
+        if (from.meetingJoinedAt) this.meetingJoinedAt = from.meetingJoinedAt;
+    }
+
+    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'unknown') {
         // Phase 4: the meeting clock starts the first time the bot is in the room.
         if (status === 'in-meeting' && !this.meetingJoinedAt) {
             this.meetingJoinedAt = new Date().toISOString();
@@ -513,13 +542,25 @@ export class CockpitServer {
                 const record = readRecord(recordFile);
                 res.writeHead(record ? 200 : 404, { 'content-type': 'application/json' });
                 res.end(JSON.stringify(record ?? { ok: false, error: 'record not found' }));
+            } else if (url === '/rejoin' && req.method === 'POST') {
+                void this._readJson(req).then((raw) => {
+                    const text = String((raw as { code?: unknown }).code ?? '');
+                    // The whole "Join my Orvaly call ..." message can be pasted, not just the code.
+                    const code = /https?:\/\/\S+/.exec(text)?.[0] ?? /\b\d{4}-[A-Z]{2}\b/i.exec(text)?.[0] ?? '';
+                    const ok = Boolean(code && this.onNewCode);
+                    res.writeHead(ok ? 200 : 409, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify(ok ? { ok } : { ok, error: this.onNewCode ? 'I could not find a code in that. Paste the whole message from Bring my agent.' : 'Clarus is not waiting for a code.' }));
+                    if (ok) this.onNewCode!(code);
+                });
             } else if (url === '/shutdown' && req.method === 'POST') {
                 // The kill switch. Answer first so the page hears the "ok"
                 // before the process (and this server with it) goes away.
                 res.writeHead(200, { 'content-type': 'application/json' });
                 res.end(JSON.stringify({ ok: true }));
                 console.log('\nKILL >>> shutdown requested from the cockpit.');
-                setTimeout(() => this.onShutdown(), 300);
+                // ?restart=1: back in a moment with a new version - keep the meeting open.
+                const restarting = /[?&]restart=1\b/.test(req.url ?? '');
+                setTimeout(() => this.onShutdown(restarting), 300);
             } else {
                 res.writeHead(404, { 'content-type': 'text/plain' });
                 res.end('Not found');
@@ -695,12 +736,17 @@ export class CockpitServer {
                         console.error('BRIEF-CHAT >>> calendar fetch failed:', error instanceof Error ? error.message : error);
                     }
                 }
+                // In an Orvaly call Clarus joins with Orvaly's own code, so any
+                // calendar meeting can be picked, Teams link or not.
+                const anyMeeting = process.env.CLARUS_PLATFORM === 'orvaly';
                 const meetingsMeta = this.chatMeetings.map((m, index) => ({
-                    index, subject: m.subject, start: m.start, durationMinutes: m.durationMinutes, hasTeamsLink: Boolean(m.joinUrl), account: m.account ?? null,
+                    index, subject: m.subject, start: m.start, durationMinutes: m.durationMinutes, hasTeamsLink: anyMeeting || Boolean(m.joinUrl), account: m.account ?? null,
                 }));
+                // Only the model sees the descriptions, never the page.
+                const forModel = meetingsMeta.map((m) => ({ ...m, description: this.chatMeetings[m.index].description ?? '' }));
                 console.log(`BRIEF-CHAT >>> calendar ${calendarConnected ? 'connected' : 'not connected'}, ${meetingsMeta.length} meeting(s) in view (${meetingsMeta.filter((m) => m.hasTeamsLink).length} with a Teams link)`);
 
-                const result = await this.onBriefChat(this.chatHistory, meetingsMeta, calendarConnected);
+                const result = await this.onBriefChat(this.chatHistory, forModel, calendarConnected);
                 if (!result) {
                     const reply = 'Sorry - I tripped over myself there. Say that again?';
                     this.chatHistory.push({ from: 'agent', text: reply });

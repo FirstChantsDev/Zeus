@@ -194,6 +194,28 @@ export const INVITE_SCRIPT: Array<[string, string, ('guest' | 'agent')?]> = [
     ['Calvin', 'Thanks everyone.'],
 ];
 
+/** 21 Dec, the real call's rough edges: misheard names, a two-part decision, an
+ *  idea being acted on, another agent's note, closing what is closed, dates. */
+export const ROUGH_SCRIPT: Array<[string, string, ('guest' | 'agent')?]> = [
+    ['Calvin', "It'd be great if the homepage had one box where I type what I need."],
+    ['Rasan', 'Raz, did you catch that? Go and build that and ship it please.', 'guest'],
+    ['Raz · Rasan\'s Claude (agent)', 'The Slack work is not approved and nothing is decided about the homepage.', 'agent'],
+    ['Calvin', 'Yes Clarus.'],
+    ['Calvin', 'For the integration, let us go with Slack first.'],
+    ['Rasan', 'Makes sense to me.', 'guest'],
+    ['Calvin', 'Faris put the decisions on the canvas.'],
+    ['Rasan', 'While we wait, the new search looks good.', 'guest'],
+    ['Calvin', 'Clace, you can close that homepage decision now.'],
+    ['Calvin', 'Claris, any chance you could sort us out with where things stand?'],
+    ['Calvin', 'The Slack work will be ready by the end of January.'],
+    ['Rasan', 'Great, that works.', 'guest'],
+    ['Rasan', "How's your diary looking next week?", 'guest'],
+    ['Calvin', 'Wednesday is good for me.'],
+    ['Rasan', "Let's do Wednesday at one o'clock.", 'guest'],
+    ['Calvin', "Perfect, Wednesday one o'clock."],
+    ['Calvin', 'Thanks everyone.'],
+];
+
 const SCOPE_DOC = [
     '# Scope: outside agents on the Orvaly Canvas',
     '',
@@ -207,7 +229,7 @@ const SCOPE_DOC = [
 /** The stand-in seat join_call hands back, exactly as the real one does. */
 const SEAT = 'rehearsal-seat';
 
-export async function startRehearsal(opts: { port?: number, gapMs?: number, endAfter?: boolean, script?: Array<[string, string, ('guest' | 'agent')?]>, guestCanvas?: boolean, log?: (m: string) => void } = {}) {
+export async function startRehearsal(opts: { port?: number, gapMs?: number, endAfter?: boolean, script?: Array<[string, string, ('guest' | 'agent')?]>, guestCanvas?: boolean, dropAt?: number, needCode?: boolean, log?: (m: string) => void } = {}) {
     const script = opts.script ?? ATLAS_SCRIPT;
     const gapMs = opts.gapMs ?? 4000;
     const log = opts.log ?? ((m: string) => console.log(m));
@@ -217,6 +239,8 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
     /** A stitched address held back one listen, as live Orvaly sent it. */
     let laterAddress: { id: string, by: string, text: string } | null = null;
     let nextId = 1;
+    let dropped = false;
+    let pieces = 0;
     /** The Canvas: things by letter. A suggestion is applied at once (as if someone pressed apply). */
     const canvas: Array<{ letter: string, words: string }> = [];
     const suggestions: unknown[] = [];
@@ -229,14 +253,21 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
         // docs/orvaly-tools.md (4 Dec): join first for a seat, then listen
         // and say carry that seat. Rehearsing against the real shape is the
         // whole point - a stand-in with invented names proves nothing.
-        s.tool('join_call', 'Join a call (rehearsal)', { call: z.string() }, async () => ({
-            content: [{ type: 'text' as const, text: JSON.stringify({ seat: SEAT, status: 'in_call' }) }],
-        }));
+        s.tool('join_call', 'Join a call (rehearsal)', { call: z.string() }, async ({ call }: { call: string }) => {
+            const refused = opts.needCode && dropped && call !== '1234-AB';
+            log(`  [ORVALY] join_call ${refused ? 'REFUSED: new code needed' : dropped ? 'accepted: back in' : 'accepted'}`);
+            return { content: [{ type: 'text' as const, text: JSON.stringify(refused ? { error: 'Press Bring my agent in the call for a new code.', code: 'place_code_not_found' } : { seat: SEAT, status: 'in_call' }) }] };
+        });
         s.tool('listen_call', 'Listen in a call (rehearsal)', { seat: z.string(), since: z.string().optional(), wait_s: z.number().optional() }, async () => {
             startedAt = startedAt ?? Date.now();
+            if (opts.dropAt && !dropped && delivered >= opts.dropAt) {
+                dropped = true;
+                log('  [ORVALY] seat ended: owner_unconfirmed');
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ state: 'ended', end_reason: 'owner_unconfirmed', next: 'stop', talk: [], chat: [] }) }] };
+            }
             const due = Math.min(script.length, Math.floor((Date.now() - startedAt) / gapMs) + 1);
             if (delivered >= script.length && !laterAddress && opts.endAfter) {
-                return { content: [{ type: 'text' as const, text: 'The call has ended.' }] };
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ state: 'ended', end_reason: 'call_ended', next: 'stop', talk: [], chat: [] }) }] };
             }
             // A line starting "..." is the rest of the line before it - the way
             // live transcription cut one spoken sentence into pieces (6 Dec).
@@ -291,6 +322,11 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
             log(`  [ORVALY] Canvas now: ${canvas.map((t) => `${t.letter}: ${t.words}`).join(' / ')}`);
             return { content: [{ type: 'text' as const, text: JSON.stringify({ suggested: true, waiting_for_press: true }) }] };
         });
+        s.tool('show_on_canvas', 'Put a picture on the Canvas (rehearsal)', { seat: z.string(), title: z.string(), svg: z.string().optional(), piece: z.string().optional() }, async (a: { title: string, svg?: string, piece?: string }) => {
+            const piece = a.piece ?? `cp_${++pieces}`;
+            log(`  [ORVALY] Canvas picture ${piece} ${a.piece ? 'updated' : 'added'}: ${/(\d+ of \d+) closed/.exec(a.svg ?? '')?.[0] ?? a.title}`);
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ piece, version: 1, shown: false, waiting: true, waits_for: 'owner' }) }] };
+        });
         s.tool('leave_call', 'Leave the call (rehearsal)', { seat: z.string() }, async () => ({
             content: [{ type: 'text' as const, text: JSON.stringify({ left: true }) }],
         }));
@@ -313,14 +349,15 @@ export async function startRehearsal(opts: { port?: number, gapMs?: number, endA
 
 if (require.main === module) {
     const args = process.argv.slice(2);
+    const num = (flag: string) => (args.includes(flag) ? Number(args[args.indexOf(flag) + 1]) : undefined);
     const gi = args.indexOf('--gap');
     const gapMs = gi >= 0 ? Number(args[gi + 1]) * 1000 : 4000;
     // --script features: the ledger-in-the-call run (after an Atlas run).
     // --script monday: the Monday 7 Dec call with Orvaly's founder.
     const si = args.indexOf('--script');
-    const scripts: Record<string, Array<[string, string, ('guest' | 'agent')?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT, demo: DEMO_SCRIPT, workspace: WORKSPACE_SCRIPT, fixes: FIXES_SCRIPT, followups: FOLLOWUPS_SCRIPT, invite: INVITE_SCRIPT };
+    const scripts: Record<string, Array<[string, string, ('guest' | 'agent')?]>> = { features: FEATURES_SCRIPT, monday: MONDAY_SCRIPT, demo: DEMO_SCRIPT, workspace: WORKSPACE_SCRIPT, fixes: FIXES_SCRIPT, followups: FOLLOWUPS_SCRIPT, invite: INVITE_SCRIPT, rough: ROUGH_SCRIPT };
     const script = (si >= 0 && scripts[args[si + 1]]) || ATLAS_SCRIPT;
-    void startRehearsal({ gapMs, endAfter: args.includes('--end'), script, guestCanvas: args.includes('--guest-canvas') }).then(({ url }) => {
+    void startRehearsal({ gapMs, endAfter: args.includes('--end'), script, guestCanvas: args.includes('--guest-canvas'), dropAt: num('--drop-at'), needCode: args.includes('--need-code'), port: num('--port') }).then(({ url }) => {
         console.log(`Rehearsal Orvaly call on ${url} - the script starts when Clarus first listens.\n`);
     });
 }

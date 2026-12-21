@@ -11,7 +11,7 @@ import type { Condition } from '../../conditions';
 // "condition" on its own too: live transcription turned "add a condition"
 // into "other condition" (6 Dec). Only sentences said TO Clarus reach this,
 // and the model still decides - an unclear one gets a question, not a guess.
-const INSTRUCTION = /\b(add|create|track|conditions?|change|edit|reword|rename|update|amend|remove|drop|delete|scrap|take (?:it |that |the [a-z ]{1,30})?off)\b/i;
+const INSTRUCTION = /\b(add(?:ing)?|(?:another|one more|a new|an extra) decision|create|track|conditions?|change|edit|reword|rename|update|amend|remove|drop|delete|scrap|take (?:it |that |the [a-z ]{1,30})?off)\b/i;
 export const looksLikeInstruction = (text: string) => INSTRUCTION.test(text);
 
 export type Instruction =

@@ -21,16 +21,18 @@ import { CaptionsProcedure } from './procedures/captions-procedure';
 import { Nudger, LineDecision } from './lib/Nudger';
 import { CockpitServer, TranscriptRecord } from './lib/CockpitServer';
 import { CalendarConnector } from './lib/CalendarConnector';
-import { MeetingRecord, MeetingAction } from './lib/MeetingRecord';
+import { MeetingRecord, MeetingAction, recordsDir } from './lib/MeetingRecord';
 import { Ledger } from './lib/Ledger';
 import fs from 'fs';
 import path from 'path';
-import { conditions, applyBrief } from './conditions';
+import { conditions, applyBrief, type Condition } from './conditions';
 import { OrvalyClient } from './connectors/orvaly/client';
 import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
-import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus, MISHEARD_CLARUS } from './connectors/orvaly/recap';
+import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus, saysToBoris, asksToClose, heardAsClarus, MISHEARD_CLARUS } from './connectors/orvaly/recap';
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
+import { understandRequest } from './connectors/orvaly/understand';
+import { boardPicture } from './connectors/orvaly/boardPicture';
 import { asksForCanvas, asksToReadDocument, asksAboutDocument, readNewestDocument, documentContext, answerFromDocument, readCanvasThings, boardEdits, canvasRefusal, type CallDocument, type CallTool } from './connectors/orvaly/workspace';
 import { resultText } from './connectors/orvaly/parse';
 import { scorecard, scorecardText } from './lib/Scorecard';
@@ -166,7 +168,7 @@ const main = async () => {
                         // Only the invite was offered mid-call (or nothing was):
                         // draft the rest now, without repeating that invite.
                         console.log('Drafting follow-up actions (one API call)...');
-                        const drafted = await nudger.generateActions(record.summaryInput(), summary);
+                        const drafted = await nudger.generateActions({ ...record.summaryInput(), talk: cockpit.recentPeople(30) }, summary);
                         const extra = drafted.filter((d) => !actions.some((k) => sameFollowUp(k, d)));
                         actions = [...actions, ...extra].map((a, i) => Object.assign(a, { id: `a${i + 1}` }));
                         console.log(`ACTIONS >>> ${extra.length} drafted${extra.length ? ': ' + extra.map((a) => `[${a.type}] ${a.title}`).join(' | ') : ' (nothing more to follow up)'}`);
@@ -210,9 +212,37 @@ const main = async () => {
         if (browser) {
             await browser.close().catch(() => { /* already gone */ });
         }
+        try { fs.rmSync(liveFile, { force: true }); } catch { /* nothing to clear */ }
         orvaly?.stop();
         // Give the seat back so Orvaly does not hold it for 30 minutes.
         if (orvalyClient) await orvalyClient.leave();
+        process.exit(0);
+    };
+    // The meeting so far, on disk every few seconds. A restart for a new
+    // version, or a crash, carries on as the SAME meeting: one record, one
+    // scorecard, closed decisions stay closed (21 Dec).
+    const liveFile = path.join(recordsDir(), 'live', 'meeting.json');
+    const saveLive = () => {
+        if (!wasBriefed || shuttingDown || !record.carry().joinedAt) return;
+        try {
+            fs.mkdirSync(path.dirname(liveFile), { recursive: true });
+            fs.writeFileSync(`${liveFile}.tmp`, JSON.stringify({
+                savedAt: new Date().toISOString(), meetingName: record.summaryInput().meetingName, conditions,
+                record: record.carry(), board: cockpit.carry(), canvasOn: canvasIsOn(), followUps: callFollowUps, followUpsFull, closedAt: [...closedAt],
+            }));
+            fs.renameSync(`${liveFile}.tmp`, liveFile);
+        } catch (error) { console.error('Could not save the live meeting:', error); }
+    };
+    let canvasIsOn = () => false; // the Canvas code below takes this over
+    setInterval(saveLive, 5_000).unref();
+    /** Leave for a moment: no summary, no ledger, no record - the meeting is not over. */
+    const stepOut = async () => {
+        saveLive();
+        shuttingDown = true;
+        console.log('\n=== Clarus is restarting mid-meeting: the board is saved. ===\n');
+        orvaly?.stop();
+        if (orvalyClient) await orvalyClient.leave();
+        if (browser) await browser.close().catch(() => { /* already gone */ });
         process.exit(0);
     };
     process.on('SIGINT', () => { void shutdown('stopped from the terminal (Ctrl+C)'); });
@@ -221,6 +251,8 @@ const main = async () => {
     // AND from immediate re-judgements after a condition edit/addition.
     /** Requests Clarus is still working out an answer to: nudges wait for them. */
     let answersInFlight = 0;
+    /** When each decision closed, so "close that one" can be answered. */
+    const closedAt = new Map<string, number>();
     const handleDecision = async (decision: LineDecision, transcriptRecord: TranscriptRecord | null) => {
         for (const id of decision.resolvedIds) {
             if (transcriptRecord) {
@@ -228,6 +260,12 @@ const main = async () => {
             }
             const condition = conditions.find((c) => c.id === id);
             if (condition) {
+                closedAt.set(condition.id, Date.now());
+                // It asked "shall I mark that as decided?" and got its yes: say so.
+                if (condition.askedToConfirm && Date.now() - condition.askedToConfirm.at < 5 * 60_000) {
+                    postToCall(`[CLARUS] Done, that's decided: ${condition.label}.`);
+                    delete condition.askedToConfirm;
+                }
                 record.log('condition-closed', `Condition closed: "${condition.label}"${condition.note ? ` - ${condition.note}` : ''}`, {
                     id, label: condition.label, note: condition.note ?? null, evidence: condition.evidence ?? [],
                 });
@@ -490,7 +528,7 @@ const main = async () => {
             nudgeQueue = nudgeQueue
                 .then(async () => {
                     const decision = await nudger.decide({
-                        transcript: cockpit.recentTranscript(40),
+                        transcript: cockpit.recentPeople(40),
                         time: cockpit.timeState(),
                     });
                     await handleDecision(decision, null);
@@ -501,7 +539,8 @@ const main = async () => {
         },
         // The cockpit's Kill bot button - works any time, even before the
         // brief (kills the waiting process too).
-        onShutdown: () => {
+        onShutdown: (restarting) => {
+            if (restarting && wasBriefed) { void stepOut(); return; }
             void shutdown('the Kill bot button was pressed in the cockpit');
         },
     });
@@ -510,6 +549,27 @@ const main = async () => {
     // Phase 3 sequencing: brief first, THEN the agent walks in.
     console.log(`\n=== Clarus: waiting for your brief. Open http://localhost:${COCKPIT_PORT}, type your conditions, and send the agent in. ===\n`);
     await briefed;
+
+    // Carry on a meeting that was interrupted: the same name, in the last 30 minutes.
+    let resumeCanvas = false;
+    try {
+        const saved = fs.existsSync(liveFile) ? JSON.parse(fs.readFileSync(liveFile, 'utf8')) : null;
+        if (saved && saved.meetingName === record.summaryInput().meetingName && Date.now() - Date.parse(saved.savedAt) < 30 * 60_000) {
+            const was = (saved.conditions ?? []) as Condition[];
+            const added = conditions.filter((c) => !was.some((w) => w.label === c.label));
+            let next = Math.max(-1, ...was.map((w) => Number(w.id.slice(1)) || 0));
+            conditions.splice(0, conditions.length, ...was, ...added.map((c) => Object.assign(c, { id: `c${++next}` })));
+            record.resume(saved.record ?? {});
+            cockpit.resume(saved.board ?? {});
+            callFollowUps = saved.followUps ?? null;
+            followUpsFull = saved.followUpsFull === true;
+            for (const [id, at] of saved.closedAt ?? []) closedAt.set(id, at);
+            resumeCanvas = saved.canvasOn === true;
+            console.log(`RESUMED >>> the same meeting: ${conditions.filter((c) => c.status === 'closed').length} of ${conditions.length} decisions already closed`);
+        }
+    } catch (error) {
+        console.error('Could not carry on the saved meeting, starting fresh:', error);
+    }
 
     // Phase 12: hold for a future start (Kill bot / Ctrl+C work throughout).
     // The calendar event is re-read every ~minute: moved → the join time
@@ -552,8 +612,15 @@ const main = async () => {
     // posts - in a busy rehearsal "Done: now tracking..." otherwise waited
     // behind optional "For the log, what's the reason...?" questions. Sent
     // straight to the client, whose single queue keeps everything in order.
+    /** "On it", when an answer is taking more than a few seconds (Evan's scores, 21 Dec). */
+    let ackTimer: ReturnType<typeof setTimeout> | undefined;
+    const ackIfSlow = (replyTo?: string) => {
+        clearTimeout(ackTimer);
+        ackTimer = setTimeout(() => postToCall('[CLARUS] On it.', replyTo), 4_000);
+    };
     const postToCall = (text: string, replyTo?: string, urgent = true) => {
         if (!chat) return;
+        clearTimeout(ackTimer); // answered: no "on it" needed
         record.log('reply-posted', text.slice(0, 200), { replyTo: replyTo ?? null });
         const sent = orvaly && urgent
             ? orvaly.answer(text, REPLY_THREADED ? replyTo : undefined)
@@ -586,12 +653,14 @@ const main = async () => {
     /** Orvaly names agents "Raz · Rasan's Claude (agent)". */
     const isAgentName = (name: string | undefined) => /\(agent\)|'s (claude|grok|gpt|gemini|agent)\b/i.test(name ?? '');
     const recentRequests: Array<{ speaker: string, words: string, at: number }> = [];
+    let lastWasRepeat = false;
     const isRepeat = (speaker: string | undefined, text: string) => {
         const who = (speaker ?? '').toLowerCase();
         const words = text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
         const now = Date.now();
         const repeat = Boolean(words) && recentRequests.some((r) => r.speaker === who && now - r.at < 12_000
             && Boolean(r.words) && (r.words.includes(words) || words.includes(r.words)));
+        lastWasRepeat = repeat;
         recentRequests.push({ speaker: who, words, at: now });
         while (recentRequests.length > 20) recentRequests.shift();
         return repeat;
@@ -630,7 +699,12 @@ const main = async () => {
     const CANVAS_READ = 'read_call_canvas';
     const CANVAS_SUGGEST = 'suggest_canvas_change';
     let callDocument: CallDocument | null = null;
+    /** Newer than the two above: puts a picture forward, and works for outside agents. */
+    const CANVAS_SHOW = 'show_on_canvas';
+    let canvasPiece: string | undefined;
+    let canvasPicture = '';
     let canvasOn = false;
+    canvasIsOn = () => canvasOn;
     let canvasBusy = false;
     let canvasTimer: NodeJS.Timeout | null = null;
     let lastCanvasAt = 0;
@@ -693,6 +767,34 @@ const main = async () => {
             postToCall(`[CLARUS] ${canvasRefusal(why)}`, replyTo);
         };
         try {
+            // The board as a picture (21 Dec): the only way onto the Canvas in
+            // another company's call. Approved by our side, then the host's.
+            if (orvaly.client.hasTool(CANVAS_SHOW)) {
+                const svg = boardPicture(conditions);
+                // Every new version needs two people to press Approve, so only a
+                // decision that was added, renamed or moved is worth one - not a
+                // reworded note (21 Dec: both were asked to approve "no change").
+                const shape = conditions.map((c) => `${c.label}|${c.status}`).join('\n');
+                if (shape === canvasPicture) {
+                    if (announce) postToCall('[CLARUS] The Canvas already has the board as it stands.', replyTo);
+                    return;
+                }
+                const shown = await callWorkspace(CANVAS_SHOW, { title: 'Decisions in this call', svg, ...(canvasPiece ? { piece: canvasPiece } : {}) }) as { isError?: boolean };
+                const shownText = resultText(shown);
+                let answer: { error?: string, piece?: string | { id?: string, piece?: string } } = {};
+                try { answer = JSON.parse(shownText); } catch { /* plain text */ }
+                if (shown.isError || answer.error) { stop(shownText); return; }
+                const first = !canvasPiece;
+                canvasPiece = (typeof answer.piece === 'string' ? answer.piece : answer.piece?.id ?? answer.piece?.piece) ?? canvasPiece;
+                canvasPicture = shape;
+                lastCanvasAt = Date.now();
+                console.log(`CANVAS >>> put the board forward as a picture (piece ${canvasPiece ?? 'not named'}): ${shownText.replace(/s1\.seat_[^"\s]+/g, 'SEAT').slice(0, 400)}`);
+                record.log('canvas-suggested', 'Put the decision board forward on the Canvas as a picture', { piece: canvasPiece ?? null });
+                if (announce) postToCall(first
+                    ? `[CLARUS] The decision board is ready for the Canvas. ${ownerName || 'The organiser'}, press Approve; in another company's call the host's team approves it too. I'll keep it up to date as decisions close.`
+                    : '[CLARUS] Updated board put forward for the Canvas, waiting for approval.', replyTo);
+                return;
+            }
             const read = await callWorkspace(CANVAS_READ, {}) as { isError?: boolean };
             const readText = resultText(read);
             if (read.isError) { stop(readText); return; }
@@ -734,7 +836,7 @@ const main = async () => {
     };
     const handleCanvas = (text: string, speaker: string | undefined, replyTo?: string) => {
         if (!chat || !orvaly || isRepeat(speaker, text)) return;
-        if (!orvaly.client.hasTool(CANVAS_SUGGEST) || !orvaly.client.hasTool(CANVAS_READ)) {
+        if (!orvaly.client.hasTool(CANVAS_SHOW) && (!orvaly.client.hasTool(CANVAS_SUGGEST) || !orvaly.client.hasTool(CANVAS_READ))) {
             postToCall("[CLARUS] I can't reach the Canvas: the Orvaly connection doesn't offer it.", replyTo);
             return;
         }
@@ -802,9 +904,11 @@ const main = async () => {
         followUpOffering = true;
         if (!inviteOnly) followUpsAutoOffered = true; // one offer is enough unless the owner asks again
         try {
-            console.log(`FOLLOW-UPS >>> drafting ${inviteOnly ? 'the meeting invite' : 'them'} to offer in the call (two API calls)...`);
-            const summary = await nudger.summarise(record.summaryInput());
-            const drafted = await nudger.generateActions(record.summaryInput(), summary);
+            if (asked && !inviteOnly) ackIfSlow(replyTo);
+            console.log(`FOLLOW-UPS >>> drafting ${inviteOnly ? 'the meeting invite' : 'them'} to offer in the call...`);
+            // Just the invite: the words said are enough, and skipping the summary halves the wait.
+            const summary = inviteOnly ? null : await nudger.summarise(record.summaryInput());
+            const drafted = await nudger.generateActions({ ...record.summaryInput(), talk: cockpit.recentPeople(30) }, summary);
             if (inviteOnly) {
                 const already = callFollowUps ?? [];
                 const invites = drafted.filter((d) => d.type === 'calendar' && !notSendableWhy(d) && !already.some((k) => sameFollowUp(k, d))).slice(0, 1);
@@ -877,7 +981,7 @@ const main = async () => {
             record.log('action-approved', `Approved in the call by ${speaker}: [${a.type}] ${a.title}`, { actionId: a.id, type: a.type, said: text });
         }
         const list = sendable.map((a) => a.type === 'email'
-            ? `the email "${a.title}" to ${a.recipientsFinal!.map((r) => r.email).join(', ')}`
+            ? `the email "${a.title}" to ${a.recipientsFinal!.map((r) => r.name).join(', ')}`
             : `the meeting invite "${a.title}" for ${followUpWhen(a.when!)}`).join('; ');
         console.log(`FOLLOW-UPS >>> sending in ${SEND_HOLD_MS / 1000}s: ${sendable.map((a) => a.title).join(' | ')}`);
         postToCall(`[CLARUS] Sending in ${Math.round(SEND_HOLD_MS / 1000)} seconds: ${list}. Say "Clarus, stop" to cancel.${left.length ? ` Not from the call: ${left.map((a) => `"${a.title}" (${notSendableWhy(a)})`).join('; ')}.` : ''}`);
@@ -891,8 +995,8 @@ const main = async () => {
                     for (const e of events) record.log(e.type, e.detail, e.data);
                     results.push((a.status as MeetingAction['status']) === 'sent'
                         ? (a.type === 'email'
-                            ? `Sent "${a.title}" to ${a.recipientsFinal!.map((r) => r.email).join(', ')}.`
-                            : `Booked "${a.title}" for ${followUpWhen(a.when!)} in ${a.sentAs}'s calendar - invite sent to ${a.recipientsFinal!.filter((r) => r.email.toLowerCase() !== (a.sentAs ?? '').toLowerCase()).map((r) => r.email).join(', ') || 'no one else'}.${a.booked?.joinUrl ? ` Join link: ${a.booked.joinUrl}` : ' (No Teams link: this Outlook account does not offer one.)'}`)
+                            ? `Sent "${a.title}" to ${a.recipientsFinal!.map((r) => r.name).join(', ')}.`
+                            : `Booked "${a.title}" for ${followUpWhen(a.when!)} in ${ownerName || 'the organiser'}'s calendar - invite sent to ${a.recipientsFinal!.filter((r) => r.email.toLowerCase() !== (a.sentAs ?? '').toLowerCase()).map((r) => r.name).join(', ') || 'no one else'}.${a.booked?.joinUrl ? ` Join link: ${a.booked.joinUrl}` : ' (No Teams link: this Outlook account does not offer one.)'}`)
                         : `Couldn't send "${a.title}": ${a.failureReason}. It's in the cockpit to try again.`);
                 }
                 if (results.length) postToCall(`[CLARUS] ${results.join(' ')}`.slice(0, 1900));
@@ -917,9 +1021,71 @@ const main = async () => {
         return true;
     };
 
+    /** "Close that one": give the brain a moment to close it, then always say where it stands. */
+    const confirmClosed = (replyTo?: string, text = '') => {
+        // "Close that homepage decision", and it is closed: no need to wait.
+        const words = (t: string) => new Set(t.toLowerCase().match(/[a-z]{5,}/g) ?? []);
+        const said = words(text);
+        ['close', 'closed', 'decision', 'decisions', 'clarus', 'which'].forEach((w) => said.delete(w));
+        const names = (c: Condition) => [...words(c.label)].some((w) => said.has(w));
+        const already = conditions.filter((c) => c.status === 'closed' && names(c));
+        if (already.length && !conditions.some((c) => c.status !== 'closed' && names(c))) {
+            postToCall(`[CLARUS] Already closed: ${already.map((c) => c.label).join('; ')}.`, replyTo);
+            return;
+        }
+        const askedAt = Date.now();
+        answersInFlight++;
+        setTimeout(() => {
+            answersInFlight--;
+            const just = conditions.filter((c) => c.status === 'closed' && (closedAt.get(c.id) ?? 0) >= askedAt - 5_000);
+            const open = conditions.filter((c) => c.status !== 'closed');
+            const left = open.length ? ` Still open: ${open.map((c) => c.label).join('; ')}.` : ' Everything is closed.';
+            postToCall(just.length
+                ? `[CLARUS] Done, closed: ${just.map((c) => c.label).join('; ')}.${left}`
+                : open.length
+                    ? `[CLARUS] The others are already closed.${left} Tell me what was decided and I'll close it.`
+                    : '[CLARUS] Already closed: every decision is done.', replyTo);
+        }, 7_000);
+    };
+
     // Route one sentence said TO Clarus. The ledger question is checked first
     // so "what did we change on the vendor?" is never read as an instruction.
     const handleRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
+        const mine = isOwner(speaker, ownerName) && !orvaly?.isGuest(speaker);
+        const before = record.events.length;
+        const handled = routeRequest(text, speaker, replyTo);
+        if (handled) {
+            const answered = record.events.slice(before).some((e) => e.type === 'reply-posted');
+            if (mine && !answered && !lastWasRepeat) ackIfSlow(replyTo);
+            return true;
+        }
+        // Said TO Clarus and nothing recognised it: work out what they want
+        // rather than stay silent, so nobody has to ask twice (21 Dec).
+        if (!mine || !apiKey || !saysToClarus(text, CALL_NAME) || isRepeat(speaker, text)) return false;
+        if (Date.now() - followUpAnsweredAt < 20_000) return true;
+        answersInFlight++;
+        void understandRequest(text, conditions, apiKey)
+            .then((u) => {
+                console.log(`UNDERSTOOD >>> "${text.slice(0, 80)}" => ${u ? u.want : 'unclear'}`);
+                if (!u) { postToCall('[CLARUS] Sorry, I missed that. Could you say it once more?', replyTo); return; }
+                recentRequests.length = 0; // the handlers below run their own repeat check
+                if (u.want === 'recap') postRecap(speaker, text, replyTo);
+                else if (u.want === 'canvas') handleCanvas(text, speaker, replyTo);
+                else if (u.want === 'change') handleInstruction(text, speaker, replyTo);
+                else if (u.want === 'close') confirmClosed(replyTo);
+                else if (u.want === 'followups') void offerFollowUps(replyTo);
+                else if (u.want === 'ledger') answerLedgerQuestion(text, speaker, replyTo);
+                else if (u.want === 'document') { if (callDocument) answerDocumentQuestion(text, speaker, replyTo); else readDocument(text, speaker, replyTo); }
+                else if (u.reply) postToCall(u.reply.startsWith('[CLARUS]') ? u.reply : `[CLARUS] ${u.reply}`, replyTo);
+            })
+            .catch((error) => {
+                console.error('Understanding error:', error);
+                postToCall('[CLARUS] Sorry, I missed that. Could you say it once more?', replyTo);
+            })
+            .finally(() => { answersInFlight--; });
+        return true;
+    };
+    const routeRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
         // From anyone but the owner, only words said TO Clarus are a request -
         // a mention in passing ("scores for Clarus") is someone talking about it.
         if (!isOwner(speaker, ownerName) && !saysToClarus(text, CALL_NAME)) return false;
@@ -927,6 +1093,14 @@ const main = async () => {
         if (Date.now() - followUpAnsweredAt < 20_000 && (cancelsSend(text) || readFollowUpReply(text, [{ type: 'email' }]))) return true;
         if (asksForFollowUps(text) && !asksToReadDocument(text)) {
             if (isOwner(speaker, ownerName) && !orvaly?.isGuest(speaker)) void offerFollowUps(replyTo);
+            return true;
+        }
+        // "Clarus, close that decision": the brain closes it from what was said;
+        // this makes sure the owner always hears back (21 Dec: asked three
+        // times and met with silence, because it was already closed).
+        if (asksToClose(text) && isOwner(speaker, ownerName) && !asksForCanvas(text)) {
+            if (isRepeat(speaker, text)) return true;
+            confirmClosed(replyTo, text);
             return true;
         }
         // The Canvas and documents first: "Clarus, update the canvas" and
@@ -984,7 +1158,7 @@ const main = async () => {
     // same speaker's next lines; Orvaly's address, if it comes first, takes
     // over (onAddressed calls dropSpoken). Either way the request is acted
     // on once, with the whole sentence.
-    const SPOKEN_WAIT_MS = Number(process.env.ORVALY_SPOKEN_WAIT_MS ?? 7000);
+    const SPOKEN_WAIT_MS = Number(process.env.ORVALY_SPOKEN_WAIT_MS ?? 5000);
     let pendingSpoken: { speaker: string, parts: string[], timer: ReturnType<typeof setTimeout>, startedAt: number } | null = null;
     const flushSpoken = () => {
         if (!pendingSpoken) return;
@@ -1042,7 +1216,8 @@ const main = async () => {
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
         // 12 Dec: the owner answering "shall I send these?" (or stopping the send).
-        if (cancelFollowUps(line.text, line.speaker) || answerFollowUps(line.text, line.speaker)) {
+        const forBoris = saysToBoris(line.text); // said to the coding agent: judged as talk, never acted on
+        if (!forBoris && (cancelFollowUps(line.text, line.speaker) || answerFollowUps(line.text, line.speaker))) {
             followUpAnsweredAt = Date.now();
             return;
         }
@@ -1052,15 +1227,19 @@ const main = async () => {
             const left = cockpit.timeState().remainingMinutes;
             if (left !== null && left <= 3) void offerFollowUps(undefined, false);
         }
-        if (PLATFORM === 'orvaly') {
+        if (PLATFORM === 'orvaly' && forBoris) {
+            if (pendingSpoken) flushSpoken();
+        } else if (PLATFORM === 'orvaly') {
+            // Speech-to-text's version of the name, put right for requests only.
+            const said = isOwner(line.speaker, ownerName) && !namesAgent(line.text, CALL_NAME) ? heardAsClarus(line.text, record.summaryInput().participants) ?? line.text : line.text;
             const isSame = (p: { speaker: string } | null) => Boolean(p) && p!.speaker.toLowerCase() === line.speaker.toLowerCase();
             if (isSame(pendingSpoken)) {
                 pendingSpoken!.parts.push(line.text); // the rest of the request
             } else {
                 if (pendingSpoken) flushSpoken(); // someone else spoke: that request is over
-                if (namesAgent(line.text, CALL_NAME) || isRecapRequest(line.text, CALL_NAME)) {
+                if (namesAgent(said, CALL_NAME) || isRecapRequest(said, CALL_NAME)) {
                     flushStatement(); // a request starts: any half-said statement is over
-                    pendingSpoken = { speaker: line.speaker, parts: [line.text], timer: setTimeout(flushSpoken, SPOKEN_WAIT_MS), startedAt: Date.now() };
+                    pendingSpoken = { speaker: line.speaker, parts: [said], timer: setTimeout(flushSpoken, /[.?!]\s*$/.test(said) && (asksForCanvas(said) || asksToClose(said) || isRecapRequest(said, CALL_NAME)) ? Math.min(2_000, SPOKEN_WAIT_MS) : SPOKEN_WAIT_MS), startedAt: Date.now() };
                 } else {
                     gatherStatement(line);
                 }
@@ -1091,7 +1270,7 @@ const main = async () => {
                 // conversation (newest line included, added above),
                 // plus where the meeting stands against the clock.
                 const decision = await nudger.decide({
-                    transcript: cockpit.recentTranscript(40),
+                    transcript: cockpit.recentPeople(40),
                     time: cockpit.timeState(),
                 });
                 await handleDecision(decision, lineRecord);
@@ -1149,6 +1328,7 @@ const main = async () => {
                 return;
             }
         }
+        let joinedWith = process.env.ORVALY_JOIN_CODE || process.env.ORVALY_CALL || 'rehearsal';
         const meeting = new OrvalyMeeting({
             client,
             listenArgs,
@@ -1157,6 +1337,8 @@ const main = async () => {
             pollMs: Number(process.env.ORVALY_POLL_MS ?? 2000),
             onFinishedLine: (line) => {
                 console.log(`CAPTION >>> ${line.speaker}: ${line.text}`);
+                // Other agents are shown on the board, but only people decide or ask.
+                if (line.fromAgent) { cockpit.addTranscriptLine(line); return; }
                 handleLine(line);
             },
             // Orvaly stitches "Clarus." + "can you recap..." back into one
@@ -1169,6 +1351,7 @@ const main = async () => {
                 // answered "Only Calvin can change what I'm tracking." From anyone
                 // but the owner, act only when they actually say the name.
                 if (!isOwner(address.by, ownerName) && !namesAgent(address.text, CALL_NAME)) return;
+                if (saysToBoris(address.text)) return;
                 // Orvaly's stitched copy beats the pieces still being gathered.
                 dropSpoken(address.by);
                 record.log('request-heard', `${address.by ?? 'Someone'}: ${address.text}`.slice(0, 300), { speaker: address.by ?? null, text: address.text, via: 'addressed' });
@@ -1178,10 +1361,54 @@ const main = async () => {
         orvaly = meeting;
         chat = meeting;
         cockpit.setMeetingStatus('in-meeting');
+        if (resumeCanvas) { canvasOn = true; scheduleCanvasSync(); } // back mid-call: keep the Canvas going
         record.joined();
         const posted = await meeting.sendMessageReliably(`${greetingFor(ownerName)} Say "${CALL_NAME}, recap" any time for where the decisions stand.`);
         console.log(posted ? '\n>>> STATUS: Greeting posted to the Orvaly call. <<<\n' : '\n>>> PROBLEM: Greeting did not post - carrying on. <<<\n');
-        const end = await meeting.run();
+        // Losing the seat is not the call ending. On 21 Dec Orvaly dropped Clarus
+        // mid-call and it packed up and left. Now: try to get back in, and if
+        // Orvaly wants a new code, keep the board open and ask for one.
+        // No reason at all is how a plain end of call looks: treat it as over.
+        const OVER = /^(?:call_ended|owner_left|left|none given)$/;
+        // Dropped again within a minute, three times running: stop trying.
+        let quickDrops = 0;
+        let runningSince = Date.now();
+        const getBackIn = async (code: string) => {
+            if (meeting.status === 'failed') await client.reconnect();
+            await client.join(code);
+            console.log('ORVALY >>> back in the lobby - admit Clarus from the call.');
+            canvasPiece = undefined; // a new seat cannot update the old seat's picture
+            canvasPicture = '';
+            cockpit.setMeetingStatus('in-meeting');
+            if (canvasOn) scheduleCanvasSync();
+        };
+        let end = await meeting.run();
+        while (!shuttingDown && (end === 'failed' || (end === 'ended' && !OVER.test(meeting.endReason)))) {
+            const why = end === 'failed' ? 'connection lost' : meeting.endReason;
+            quickDrops = Date.now() - runningSince < 60_000 ? quickDrops + 1 : 0;
+            if (quickDrops >= 3) { console.log('DROPPED >>> keeps being dropped - stopping'); break; }
+            record.log('agent-dropped', `Clarus dropped out of the call (${why}).`, { reason: why });
+            console.log(`DROPPED >>> ${why}`);
+            let back = false;
+            // Taken out by a person: coming straight back in would be rude.
+            if (!/removed|declined|kicked/.test(why)) {
+                for (let i = 0; i < 3 && !back; i++) {
+                    await new Promise((r) => setTimeout(r, 2_000 * (i + 1)));
+                    try { await getBackIn(joinedWith); back = true; } catch (error) { console.log(`REJOIN >>> ${error instanceof Error ? error.message.slice(0, 200) : error}`); }
+                }
+            }
+            while (!back && !shuttingDown) {
+                console.log('REJOIN >>> waiting for a new code: press Bring my agent and paste it on the board.');
+                const code = await cockpit.waitForCode(10 * 60_000);
+                if (!code) break;
+                try { await getBackIn(code); joinedWith = code; back = true; } catch (error) { console.log(`REJOIN >>> ${error instanceof Error ? error.message.slice(0, 200) : error}`); }
+            }
+            if (!back) break;
+            record.log('agent-rejoined', 'Clarus is back in the call.', {});
+            runningSince = Date.now();
+            end = await meeting.run();
+        }
+        if (shuttingDown) return;
         await nudgeQueue.catch(() => { /* already logged */ });
         await shutdown(end === 'ended' ? 'the Orvaly call ended' : end === 'failed' ? 'lost the connection to Orvaly' : 'stopped');
     }

@@ -43,6 +43,9 @@ export type AuditEvent = {
         | 'nudge-sent'
         // Scorecard (16 Dec): every request put to Clarus, and every reply it posts
         | 'request-heard'
+        // Lost its place in an Orvaly call, and got back in (21 Dec)
+        | 'agent-dropped'
+        | 'agent-rejoined'
         | 'reply-posted'
         | 'steer-received'
         | 'owner-mentioned'
@@ -180,7 +183,7 @@ export const recordsDir = (): string =>
 export class MeetingRecord {
     public readonly events: AuditEvent[] = [];
     private readonly seenSpeakers = new Set<string>();
-    private readonly id: string;
+    private id: string;
     private meetingName = 'Untitled meeting';
     private ownerName = '';
     private briefedAt = new Date().toISOString();
@@ -194,6 +197,22 @@ export class MeetingRecord {
 
     constructor(id: string) {
         this.id = id;
+    }
+
+    /** Enough to carry on as the SAME meeting after a restart (21 Dec: three
+     *  restarts gave one call four records and a 21-minute scorecard). */
+    public carry() {
+        return { id: this.id, briefedAt: this.briefedAt, joinedAt: this.joinedAt, scheduledMinutes: this.scheduledMinutes, speakers: [...this.seenSpeakers], events: this.events };
+    }
+    public resume(from: Partial<ReturnType<MeetingRecord['carry']>>) {
+        if (from.id) this.id = from.id;
+        if (from.briefedAt) this.briefedAt = from.briefedAt;
+        if (from.joinedAt) this.joinedAt = from.joinedAt;
+        if (from.scheduledMinutes) this.scheduledMinutes = from.scheduledMinutes;
+        for (const s of from.speakers ?? []) this.seenSpeakers.add(s);
+        // Everything before the restart first; the second "briefed" is not a new meeting.
+        const since = this.events.filter((e) => e.type !== 'meeting-briefed');
+        this.events.splice(0, this.events.length, ...(from.events ?? []), ...since);
     }
 
     /** Appends one event, timestamped now. */

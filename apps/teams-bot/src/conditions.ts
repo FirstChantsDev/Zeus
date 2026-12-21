@@ -11,7 +11,7 @@
 export const conditions: Condition[] = [];
 
 /** Maximum conditions the owner can brief the agent with */
-export const MAX_CONDITIONS = 5;
+export const MAX_CONDITIONS = 8;
 
 /**
  * Replaces the conditions with the owner's typed brief. Mutates the
@@ -46,6 +46,10 @@ export type Condition = {
     /** The room asked to come back to it later ("can we come back to that one?"):
      *  no nudges about it until the last few minutes of the meeting. */
     parked?: boolean;
+    /** Clarus asked "shall I mark this as decided?" and is waiting for a yes (21 Dec). */
+    /** The next meeting is asked about at most twice: when dates come up, and at the end (21 Dec). */
+    askedAt?: string[];
+    askedToConfirm?: { outcome: string, question: string, at: number };
     /** One-line reason shown on the card: how it closed, or where it stands */
     note?: string;
     /** Phase 4: the agent's fuller plain-English explanation of the current

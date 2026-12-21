@@ -16,6 +16,10 @@ export const asksForFollowUps = (text: string) =>
 export const wrapsUp = (text: string) =>
     /\b(let'?s (?:wrap(?: it)? up|call it|finish|end (?:it|there|here))|wrap(?:ping)? up|that'?s (?:everything|all(?: for today)?|it for today)|we'?re (?:done|finished)(?: here| for today)?|anything else before we (?:go|finish|end)|thanks,? everyone)\b/i.test(text);
 
+/** The talk has turned to dates: "next week?", "is Wednesday good?", "the 30th", "how's your diary". */
+export const talksOfDates = (text: string) =>
+    /\b(next (?:week|month|call|meeting|time|session)|(?:mon|tues|wednes|thurs|fri)day|\d{1,2}(?:st|nd|rd|th)|diary|calendar|catch up again|meet again|speak again|when (?:are you|is) (?:free|good))\b/i.test(text);
+
 export type FollowUpReply = { pick: 'all' } | { pick: 'none' } | { pick: number[] };
 
 const NUMBER_WORDS: Record<string, number> = { one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5 };
@@ -58,14 +62,14 @@ export const cancelsSend = (text: string) =>
 const who = (a: MeetingAction) => {
     const people = a.recipients ?? [];
     if (!people.length) return 'no one named';
-    return people.map((r) => r.email ? `${r.name.split(' ')[0]} (${r.email})` : `${r.name.split(' ')[0]} (no email)`).join(', ');
+    return people.map((r) => r.email ? r.name.split(' ')[0] : `${r.name.split(' ')[0]} (no email)`).join(', ');
 };
 
 /** A decision about WHEN the next meeting is: closing it means an invite can go now. */
 export const aboutNextMeeting = (label: string) =>
     /\b(dates?|times?|when|day|schedul\w*)\b/i.test(label)
     && /\b(meet\w*|call|session|catch[- ]?up|sync|check[- ]?in|demo)\b/i.test(label)
-    && !/\b(cover|agenda|about|discuss)\b/i.test(label);
+    && !/\b(cover|agenda|about|discuss|whether|(?:in|on|during) (?:this|today'?s) (?:call|meeting|session))\b/i.test(label);
 
 /** Two drafts of the same follow-up (same title, or invites for the same time). */
 export const sameFollowUp = (a: Pick<MeetingAction, 'type' | 'title' | 'when'>, b: Pick<MeetingAction, 'type' | 'title' | 'when'>) =>

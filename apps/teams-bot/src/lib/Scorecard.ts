@@ -20,6 +20,8 @@ export type Scorecard = {
     recaps: number,
     questions: { heard: number, answered: number, missed: string[], avgSecondsToAnswer: number | null },
     followUps: { offered: number, sent: number, cancelled: number, failed: number },
+    /** Times Clarus lost its place in the call, and got back in. */
+    drops: { count: number, rejoined: number },
     rated: boolean,
 };
 
@@ -49,10 +51,13 @@ export const scorecard = (rec: Rec): Scorecard => {
     const heard: Ev[] = [];
     for (const e of of('request-heard')) {
         const text = norm(String(e.data?.text ?? e.detail));
-        if (heard.some((h) => norm(String(h.data?.text ?? h.detail)) === text && t(e.at) - t(h.at) < 30_000)) continue;
+        // "Yes Clarus", "thanks Clarus": an answer or a courtesy, not a question.
+        if (/^(?:clarus )?(?:yes|yep|no|ok|okay|thanks|thank you|perfect|great)(?: clarus)?(?: please)?$/.test(text)) continue;
+        const same = heard.findIndex((h) => { const was = norm(String(h.data?.text ?? h.detail)); return t(e.at) - t(h.at) < 30_000 && (was.includes(text) || text.includes(was)); });
+        if (same >= 0) continue;
         heard.push(e);
     }
-    const replies = ev.filter((e) => e.type === 'reply-posted' || e.type === 'nudge-sent');
+    const replies = ev.filter((e) => e.type === 'reply-posted' && !/^\[CLARUS\] On it\.$/.test(e.detail)); // "On it" and nudges are not answers
     const waits: number[] = [];
     const missed: string[] = [];
     const used = new Set<Ev>();
@@ -79,6 +84,7 @@ export const scorecard = (rec: Rec): Scorecard => {
             cancelled: of('action-send-cancelled').length,
             failed: of('action-send-failed').length,
         },
+        drops: { count: of('agent-dropped').length, rejoined: of('agent-rejoined').length },
         // Records from before 16 Dec have no request-heard events: questions can't be rated.
         rated: ev.some((e) => e.type === 'request-heard' || e.type === 'reply-posted'),
     };
@@ -94,6 +100,7 @@ export const scorecardText = (s: Scorecard) => {
             ? `Questions to Clarus: ${q.answered} of ${q.heard} answered${q.avgSecondsToAnswer !== null ? `, in ${q.avgSecondsToAnswer}s on average` : ''}${q.missed.length ? `; no reply to: ${q.missed.map((m) => `"${m}"`).join('; ')}` : ''}`
             : 'Questions to Clarus: not recorded for this call (older record)',
         `Follow-ups: ${s.followUps.offered} offered, ${s.followUps.sent} sent${s.followUps.cancelled ? `, ${s.followUps.cancelled} stopped` : ''}${s.followUps.failed ? `, ${s.followUps.failed} failed` : ''}`,
+        ...(s.drops.count ? [`Dropped out of the call: ${s.drops.count}, got back in: ${s.drops.rejoined}`] : []),
     ];
     return lines.join('\n');
 };

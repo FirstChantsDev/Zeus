@@ -25,6 +25,7 @@ export type ToolInfo = { name: string; description?: string; inputSchema?: any }
 export class OrvalyClient {
     private client = new Client({ name: 'clarus', version: '0.2.0' });
     private tools?: ToolNames;
+    private keepFresh?: ReturnType<typeof setInterval>;
     private toolList: ToolInfo[] = [];
     /** The seat from join_call; every call tool is refused without it. */
     private seat?: string;
@@ -42,6 +43,15 @@ export class OrvalyClient {
         if (token) headers.Authorization = `Bearer ${token}`;
         const transport = new StreamableHTTPClientTransport(new URL(this.opts.url ?? DEFAULT_URL), { requestInit: { headers } });
         await this.client.connect(transport);
+        // The sign-in lasts an hour and calls run longer: keep the header fresh
+        // (21 Dec). The transport reads this same object on every request.
+        if (token && this.opts.getToken) {
+            clearInterval(this.keepFresh);
+            const keepFresh = this.keepFresh = setInterval(() => {
+                void this.opts.getToken!().then((t) => { if (t) headers.Authorization = `Bearer ${t}`; }).catch((e) => console.error('Orvaly sign-in renewal error:', e instanceof Error ? e.message : e));
+            }, 30_000);
+            keepFresh.unref();
+        }
         const res = await this.client.listTools();
         this.toolList = res.tools as ToolInfo[];
         this.tools = this.resolve();
@@ -102,6 +112,14 @@ export class OrvalyClient {
         if (!seat) throw new Error(`Orvaly did not return a seat from ${join}: ${resultText(res).slice(0, 300)}`);
         this.seat = seat;
         return res;
+    }
+
+    /** A fresh connection after losing the old one; the seat has to be taken again. */
+    async reconnect() {
+        await this.client.close().catch(() => { /* already gone */ });
+        this.client = new Client({ name: 'clarus', version: '0.2.0' });
+        this.seat = undefined;
+        await this.connect();
     }
 
     /** True once a seat is held - listen and say both need one. */

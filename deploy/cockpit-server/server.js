@@ -34,7 +34,7 @@ const followups = require('./followups'); // 12 Dec: approved follow-ups sent fr
 const PORT = Number(process.env.PORT) || 4400;
 const ACCESS_CODE = process.env.ACCESS_CODE || 'zeus-demo';
 const DEMO_MODE = (process.env.DEMO_MODE ?? '1') !== '0';
-const MAX_CONDITIONS = 5;
+const MAX_CONDITIONS = 8;
 // Phase 7c Milestone 2: up to three meetings at once. Each is a full
 // Chrome on the bot machine (~500MB+), so 3 is the deliberate ceiling -
 // a 4th brief is politely refused.

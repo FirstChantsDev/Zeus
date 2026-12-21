@@ -91,7 +91,7 @@ type LedgerCore = {
         { ok: true, stands: LedgerEntry, replaced: LedgerEntry, confirmedBy: string, at: string } | { ok: false, status: number, error: string };
     dismissClash(clashId: string, dismissedBy: string): { ok: true } | { ok: false, status: number, error: string };
     appendRecordEvent(recordPath: string, event: { type: string, detail: string, data?: Record<string, unknown> }): boolean;
-    draftAskDecider(clashId: string, recordsDirectory: string): { ok: true, recordFile: string, actionId: string } | { ok: false, status: number, error: string };
+    draftAskDecider(clashId: string, recordsDirectory: string): { ok: true, recordFile: string, actionId: string, email?: { to: string, subject: string, body: string } } | { ok: false, status: number, error: string };
     checkClosure(
         closure: { project: string, label: string, note?: string, evidence?: Array<{ speaker: string, quote: string }> },
         currentEntries: LedgerEntry[],
