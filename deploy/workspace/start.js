@@ -7,6 +7,8 @@ if (process.getuid && process.getuid() === 0) {
     process.setgroups([]);
     process.setgid(1000);
     process.setuid(1000);
+    process.env.HOME = '/tmp/home'; // root's own is not ours any more, and the browser needs one
+    fs.mkdirSync('/tmp/home', { recursive: true, mode: 0o700 });
 }
 // Teams calls need a browser, and the browser needs a screen. This one is only in memory.
 if (process.platform === 'linux') {
@@ -25,7 +27,7 @@ if (process.platform === 'linux') void (async () => {
         const b = await require('playwright').chromium.launch({ headless: false });
         await b.close();
         console.log('[check] Teams browser ok');
-    } catch (e) { console.log(`[check] Teams browser NOT WORKING: ${String(e.message).split('\n')[0].slice(0, 200)}`); }
+    } catch (e) { console.log(`[check] Teams browser NOT WORKING: ${String(e.message).split('\n').filter((l) => /\[err\]|rror|closed/.test(l)).slice(0, 6).join(' | ').slice(0, 900)}`); }
 })();
 require('tsx/cjs');
 require('./server.ts');
