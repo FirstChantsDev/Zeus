@@ -834,7 +834,7 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
   <button class="hdr-back" id="hdrBack" style="display:none" onclick="location.href='/'" title="Back to all running agents">‹</button>
   <div class="wordmark">Clarus<em>.</em></div>
   <div class="meeting">
-    <span class="meeting-name" id="hdrMeet">Live Teams meeting</span>
+    <span class="meeting-name" id="hdrMeet">Your meeting</span>
     <span class="live" id="liveBadge"><span class="live-dot"></span><span id="liveText">CONNECTING…</span></span>
   </div>
   <div class="clock" id="clock">00:00</div>
@@ -842,17 +842,17 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
   <button class="hist-btn" id="histBtn" onclick="openHistory()" title="Past meetings - summaries, final boards, and the full audit trail">History</button>
   <button class="hist-btn" id="ledgerBtn" onclick="openLedger()" title="Every decision from every meeting, grouped by project">Ledger</button>
   <button class="join-btn" id="joinBtn" style="display:none" onclick="joinCall()" title="Open the meeting link so you join as yourself">Join call</button>
-  <button class="kill-btn" id="killBtn" style="display:none" onclick="killBot()" title="Shut the agent down - it leaves the meeting and stops making API calls">Kill bot</button>
+  <button class="kill-btn" id="killBtn" style="display:none" onclick="killBot()" title="Shut the agent down - it leaves the meeting and stops making API calls">End for Clarus</button>
   <div class="owner"><span id="ownerLabel">Your cockpit</span><span class="owner-chip" id="ownerChip">·</span></div>
 </header>
 
 <!-- ══ ATTENTION (Phase 5) - shown only when the room says it needs the owner ══ -->
 <div class="attention-strip" id="attention" style="display:none"></div>
 <div class="attention-strip" id="rejoin" style="display:none"><div class="mention">
-  <span class="mention-tag">CLARUS IS OUT OF THE CALL</span>
-  <span class="mention-quote">Your board is safe. In Orvaly press <b>Bring my agent</b>, then paste the message here.</span>
+  <span class="mention-tag" id="rejoinTag"></span>
+  <span class="mention-quote"><span id="rejoinSay"></span> In Orvaly press <b>Bring my agent</b>, then paste the message here.</span>
   <input id="rejoinCode" aria-label="Paste the Bring my agent message" placeholder="Paste it here" style="flex:1;min-width:180px;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--blue-bd);border-radius:10px;background:#fff">
-  <button class="join-btn" onclick="rejoinCall()">Bring back</button><span id="rejoinErr" role="alert" style="color:var(--red)"></span>
+  <button class="join-btn" id="rejoinBtn" onclick="rejoinCall()">Bring back</button><span id="rejoinErr" role="alert" style="color:var(--red)"></span>
 </div></div>
 
 <main>
@@ -1456,15 +1456,25 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => (
 
 // ══ RENDERERS (same visual output as the mock) ═══════════
 function renderHeader(state){
+  // An Orvaly call has no link to open from here, and the words should not say Teams.
+  if(state.platform === 'orvaly'){
+    if(!state.meetingName) document.getElementById('hdrMeet').textContent = 'Orvaly call';
+  }
   const badge = document.getElementById('liveBadge');
   const text = document.getElementById('liveText');
   if(!state.briefed){ badge.className='live warn'; text.textContent='AWAITING YOUR BRIEF'; }
   else if(state.meetingStatus === 'in-meeting'){ badge.className='live'; text.textContent='AGENT IN MEETING'; }
+  else if(state.meetingStatus === 'needs-code'){ badge.className='live warn'; text.textContent='READY FOR YOUR CODE'; }
   else if(state.meetingStatus === 'dropped'){ badge.className='live bad'; text.textContent='OUT OF THE CALL'; }
   else if(state.meetingStatus === 'lobby'){ badge.className='live warn'; text.textContent='AGENT IN LOBBY'; }
   else if(state.meetingStatus === 'scheduled'){ badge.className='live warn'; text.textContent='SCHEDULED - JOINS BEFORE START'; }
   else { badge.className='live warn'; text.textContent='AGENT CONNECTING…'; }
-  document.getElementById('rejoin').style.display = state.meetingStatus === 'dropped' ? '' : 'none';
+  const wantsCode = state.meetingStatus === 'needs-code';
+  document.getElementById('rejoin').style.display = wantsCode || state.meetingStatus === 'dropped' ? '' : 'none';
+  document.getElementById('rejoinTag').textContent = wantsCode ? 'BRING CLARUS IN' : 'CLARUS IS OUT OF THE CALL';
+  document.getElementById('rejoinSay').textContent = wantsCode ? 'Join your Orvaly call first.' : 'Your board is safe.';
+  document.getElementById('rejoinBtn').textContent = wantsCode ? 'Bring Clarus in' : 'Bring back';
+  if(state.codeProblem) document.getElementById('rejoinErr').textContent = state.codeProblem;
   if(state.meetingName){ document.getElementById('hdrMeet').textContent = state.meetingName; }
   // Phase 5: the cockpit belongs to whoever briefed the agent.
   if(state.ownerName){
@@ -1473,12 +1483,12 @@ function renderHeader(state){
     document.getElementById('ownerChip').textContent = state.ownerName[0].toUpperCase();
   }
   // Phase 5: Join call - shown as soon as the bot has told us the link.
-  if(state.meetingUrl){
+  if(state.meetingUrl && state.platform !== 'orvaly'){
     meetingLink = state.meetingUrl;
     document.getElementById('joinBtn').style.display = '';
   }
   // Kill switch - only the local bot offers it (the hosted cockpit doesn't).
-  if(state.canShutdown){
+  if(state.canShutdown && (state.briefed || state.platform !== 'orvaly')){
     document.getElementById('killBtn').style.display = '';
   }
 }
@@ -2497,7 +2507,7 @@ async function poll(){
     const badge = document.getElementById('liveBadge');
     const text = document.getElementById('liveText');
     badge.className='live bad';
-    text.textContent='COCKPIT OFFLINE - IS THE BOT RUNNING?';
+    text.textContent='RECONNECTING TO CLARUS';
   }
 }
 // Decide the view first (dashboard vs single meeting), then start polling.

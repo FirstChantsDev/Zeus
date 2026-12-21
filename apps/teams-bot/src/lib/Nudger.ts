@@ -706,6 +706,8 @@ export class Nudger {
         meetings: Array<{ index: number, subject: string, start: string, durationMinutes: number, hasTeamsLink: boolean, account?: string | null, description?: string }>,
         /** Distinguishes "calendar not connected" from "connected but empty" in the prompt */
         calendarConnected?: boolean,
+        /** Orvaly: Clarus joins with a code given afterwards, so no link is ever needed */
+        joinsByCode?: boolean,
     }): Promise<{
         reply: string,
         proposeMeeting: number | null,
@@ -736,6 +738,8 @@ export class Nudger {
                 `Upcoming meetings (${manyAccounts ? 'across every connected calendar' : 'the connected calendar'}):`,
                 ...args.meetings.map((m) => `  ${m.index}: "${m.subject}" - ${m.start} (${m.durationMinutes} min)${manyAccounts && m.account ? ` [calendar: ${m.account}]` : ''}${inProgress(m) ? ' [IN PROGRESS right now - the agent joins immediately]' : ''}${m.hasTeamsLink ? '' : ' [NO Teams link - cannot be chosen]'}${m.description ? `\n     invite says: ${JSON.stringify(m.description)}` : '\n     invite says: (nothing)'}`),
             ]
+            : args.joinsByCode
+                ? ['There is no calendar to look at, and NO meeting link is needed: the owner brings you into the call with a code afterwards. Skip step 3 completely. NEVER ask for a link. Once the conditions are confirmed the meeting counts as resolved: set brief with meetingIndex null and meetingUrl null, taking the name and length from what they said (ask once how long the call is if they did not say). In your send-off say: "Next, press Bring my agent in Orvaly and paste the message on your board."']
             : args.calendarConnected
                 ? ['The owner\'s calendar IS connected but shows NOTHING in the next two weeks. Say so plainly if they describe a meeting ("your calendar shows nothing in the next two weeks - is it on a different account? Paste the Teams link instead") and take a pasted link.']
                 : ['The owner\'s calendar is NOT connected - they must paste a Teams meeting link in the chat.'];

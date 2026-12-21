@@ -84,9 +84,11 @@ const OVERTIME_LIMIT_MINUTES = 60;
  * One place on purpose - change the wording here (it becomes configurable
  * from the briefing screen in a later phase). {owner} comes from the brief.
  */
+const GREETING_NOTE = process.env.CLARUS_GREETING_NOTE ? ` ${process.env.CLARUS_GREETING_NOTE.trim()}` : '';
 const greetingFor = (ownerName: string) => ownerName
-    ? `Hi, I'm ${ownerName}'s meeting assistant. I'll help keep us on track.`
-    : `Hi, I'm the meeting assistant. I'll help keep us on track.`;
+    ? `Hi, I'm ${ownerName}'s meeting assistant. I'll help keep us on track.${GREETING_NOTE}`
+    : `Hi, I'm the meeting assistant. I'll help keep us on track.${GREETING_NOTE}`;
+/** What guests are told, e.g. that an AI agent is tracking decisions. */
 
 // Phase 10: the launch-argument URL is now OPTIONAL. With the calendar
 // connected the owner picks a meeting on the briefing screen instead;
@@ -447,7 +449,7 @@ const main = async () => {
         // Phase 10 M3: chat-mode briefing - the model collects the brief
         // conversationally and matches it against the calendar meetings.
         onBriefChat: nudger
-            ? (history, meetings, calendarConnected) => nudger.briefChat({ history, meetings, calendarConnected })
+            ? (history, meetings, calendarConnected) => nudger.briefChat({ history, meetings, calendarConnected, joinsByCode: PLATFORM === 'orvaly' })
             : null,
 
         // Phase 3: the briefing screen submitted - fill the shared conditions
@@ -1302,20 +1304,36 @@ const main = async () => {
         }
         console.log(`ORVALY >>> connected. listen = ${client.toolNames().listen}, say = ${client.toolNames().say}`);
 
+        let joinedWith = '';
         // Take a seat FIRST: listen and say are both refused without one.
         // The seat comes from the "Bring my agent" code (Agents > Bring my
         // agent in the call), or a call link / meeting id.
         if (client.toolNames().join) {
             // The rehearsal server admits anyone, so it needs no real code.
             const rehearsing = Boolean(process.env.ORVALY_MCP_URL);
-            const call = process.env.ORVALY_JOIN_CODE || process.env.ORVALY_CALL || (rehearsing ? 'rehearsal' : '');
+            let call = process.env.ORVALY_JOIN_CODE || process.env.ORVALY_CALL || (rehearsing ? 'rehearsal' : '');
+            // Hosted: nobody can set a code in advance, so the board asks for it.
+            const fromBoard = !call;
+            if (fromBoard) {
+                console.log('ORVALY >>> waiting for the join code on the board.');
+                call = await cockpit.waitForCode(60 * 60_000, 'needs-code') ?? '';
+            }
+            joinedWith = call;
             if (!call) {
                 console.error('\n>>> PROBLEM: no ORVALY_JOIN_CODE. <<<\nIn the Orvaly call open Agents > Bring my agent, copy the code, and put it in .env as ORVALY_JOIN_CODE=...\n');
                 await shutdown('no Orvaly join code');
                 return;
             }
+            while (fromBoard && call) {
+                // A mistyped or used code is asked for again, not the end of the meeting.
+                try { await client.join(call); break; } catch (error) {
+                    console.log(`REJOIN >>> ${error instanceof Error ? error.message.slice(0, 200) : error}`);
+                    call = joinedWith = await cockpit.waitForCode(60 * 60_000, 'needs-code', 'Orvaly did not accept that code. Press Bring my agent again for a new one.') ?? '';
+                    if (!call) { await shutdown('no Orvaly join code'); return; }
+                }
+            }
             try {
-                await client.join(call);
+                if (!fromBoard) await client.join(call);
                 console.log('ORVALY >>> waiting in the lobby - admit Clarus from the call.');
             } catch (error) {
                 console.error('\n>>> PROBLEM: could not take a seat in the Orvaly call. <<<\n', error instanceof Error ? error.message : error);
@@ -1328,7 +1346,6 @@ const main = async () => {
                 return;
             }
         }
-        let joinedWith = process.env.ORVALY_JOIN_CODE || process.env.ORVALY_CALL || 'rehearsal';
         const meeting = new OrvalyMeeting({
             client,
             listenArgs,

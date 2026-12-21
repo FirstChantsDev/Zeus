@@ -162,7 +162,8 @@ export class CockpitServer {
      *  so the caller can audit-log the change and re-judge the transcript. */
     private readonly onConditionsChanged: (change: ConditionChange) => void;
 
-    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'unknown' = 'connecting';
+    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown' = 'connecting';
+    private codeProblem = '';
     /** Set while Clarus is out of the call and waiting for a new code. */
     private onNewCode: ((code: string) => void) | null = null;
     private briefed = false;
@@ -254,8 +255,9 @@ export class CockpitServer {
 
     /** Lets the cockpit header show where the agent is (scheduled / lobby / in meeting) */
     /** Out of the call and can't get back alone: the board asks for a new code. null = gave up waiting. */
-    public waitForCode(ms: number): Promise<string | null> {
-        this.meetingStatus = 'dropped';
+    public waitForCode(ms: number, status: 'dropped' | 'needs-code' = 'dropped', problem = ''): Promise<string | null> {
+        this.meetingStatus = status;
+        this.codeProblem = problem;
         return new Promise((resolve) => {
             const done = (code: string | null) => { clearTimeout(timer); this.onNewCode = null; resolve(code); };
             const timer = setTimeout(() => done(null), ms);
@@ -272,7 +274,7 @@ export class CockpitServer {
         if (from.meetingJoinedAt) this.meetingJoinedAt = from.meetingJoinedAt;
     }
 
-    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'unknown') {
+    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown') {
         // Phase 4: the meeting clock starts the first time the bot is in the room.
         if (status === 'in-meeting' && !this.meetingJoinedAt) {
             this.meetingJoinedAt = new Date().toISOString();
@@ -572,7 +574,8 @@ export class CockpitServer {
             this.logger.error({ message: `Cockpit server error (is port ${this.port} already in use?)`, data: error });
         });
 
-        server.listen(this.port, () => {
+        // Hosted, only the signed-in front door may reach this server.
+        server.listen(this.port, process.env.COCKPIT_HOST || undefined, () => {
             console.log(`\n>>> COCKPIT: open http://localhost:${this.port} in your browser <<<\n`);
         });
     }
@@ -634,7 +637,8 @@ export class CockpitServer {
             : 30;
 
         // Phase 5: the owner's name - optional, '' when left blank.
-        const ownerName = typeof parsed.ownerName === 'string' ? parsed.ownerName.trim() : '';
+        // Hosted, the person signed in is the owner unless they say otherwise.
+        const ownerName = (typeof parsed.ownerName === 'string' ? parsed.ownerName.trim() : '') || (process.env.CLARUS_OWNER_NAME ?? '').trim();
 
         // Phase 10: the meeting link - a calendar pick or a pasted link
         // wins; otherwise fall back to the URL the bot was launched with.
@@ -642,6 +646,15 @@ export class CockpitServer {
         const briefUrl = typeof parsed.meetingUrl === 'string' ? parsed.meetingUrl.trim() : '';
         if (briefUrl && !briefUrl.includes('teams.')) {
             return { ok: false, status: 400, error: 'That does not look like a Teams meeting link.' };
+        }
+        // Hosted, a browser inside our server opens this: only Teams itself will do.
+        if (briefUrl && process.env.CLARUS_STRICT_LINKS) {
+            let ok = false;
+            try {
+                const u = new URL(briefUrl);
+                ok = u.protocol === 'https:' && ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'].includes(u.hostname);
+            } catch { /* not a link */ }
+            if (!ok) return { ok: false, status: 400, error: 'Paste the link from the Teams invite. It starts with https://teams.microsoft.com or https://teams.live.com.' };
         }
         const meetingUrl = briefUrl || this.meetingUrl;
         if (!meetingUrl) {
@@ -1010,6 +1023,8 @@ export class CockpitServer {
         return {
             startedAt: this.startedAt,
             meetingStatus: this.meetingStatus,
+            codeProblem: this.codeProblem,
+            platform: process.env.CLARUS_PLATFORM === 'orvaly' ? 'orvaly' : 'teams',
             // Until briefed the agent has no conditions and won't join -
             // the page keeps showing the briefing screen while this is false.
             briefed: this.briefed,
