@@ -32,12 +32,32 @@ export const LOOK = `
 .ws-bar :focus-visible{outline:2px solid #fff;outline-offset:2px}
 #wsSays:not(:empty){color:#FFD3C9}
 #ledger,#history,#knows,#briefing{top:46px!important}
-@media (max-width:640px){.ws-bar{padding:0 14px;gap:8px}.ws-bar .lead{display:none}}
+.ws-bar .tabs{display:flex;gap:4px;margin-right:auto}
+.ws-bar .tabs button[aria-current=page]{background:#fff;color:${C.ink}}
+.ws-bar .tabs button:hover:not([aria-current=page]){background:rgba(255,255,255,.12)}
+.ws-bar .who{margin-right:8px;padding-right:14px;border-right:1px solid rgba(255,255,255,.2);max-width:22ch}
+#briefing .brief-note:has(a[onclick^="openLedger"]),.led-connect{display:none}
+@media (max-width:760px){.ws-bar{height:auto;flex-wrap:wrap;padding:8px 14px;gap:8px}.ws-bar .lead,.ws-bar .who{display:none}.ws-bar .tabs{order:9;flex-basis:100%;overflow-x:auto;scrollbar-width:none;margin:0;gap:2px;justify-content:space-between}.ws-bar .tabs::-webkit-scrollbar{display:none}.ws-bar .tabs button{white-space:nowrap;font-size:12.5px;padding:4px 7px}#ledger,#history,#knows,#briefing{top:var(--bar,92px)!important}}
 `;
 const safe = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** Whose Clarus this is, and - for people who use more than one - which kind of meeting is next. */
-export const bar = (tools: Array<[string, string]>, now: string | null, who: string): string => `<nav class="ws-bar" aria-label="Clarus"><span class="who">${safe(who)}</span><span id="wsSays" role="status"></span>${tools.length > 1 ? `<span class="lead">Next meeting on</span><div class="on" role="group" aria-label="Next meeting on">${tools.map(([id, label]) => `<button type="button" data-use="${id}" aria-pressed="${id === now}">${label}</button>`).join('')}</div>` : ''}<a href="/settings">Settings</a></nav>
-<script>(() => { document.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', async () => {
+export const bar = (tools: Array<[string, string]>, now: string | null, who: string): string => `<nav class="ws-bar" aria-label="Clarus"><span class="who">${safe(who)}</span><div class="tabs"><button type="button" data-view="history">Past meetings</button><button type="button" data-view="ledger">Decision ledger</button><button type="button" data-view="knows">What Clarus knows</button></div><span id="wsSays" role="status"></span>${tools.length > 1 ? `<span class="lead">Next meeting on</span><div class="on" role="group" aria-label="Next meeting on">${tools.map(([id, label]) => `<button type="button" data-use="${id}" aria-pressed="${id === now}">${label}</button>`).join('')}</div>` : ''}<a href="/settings">Settings</a></nav>
+<script>(() => {
+  // The three views are the board's own panels: open one, close the rest; the open one again closes it.
+  const views = { history: () => openHistory(), ledger: () => openLedger(), knows: () => openKnows() };
+  const tabs = [...document.querySelectorAll('[data-view]')];
+  const mark = () => tabs.forEach((t) => { const open = document.getElementById(t.dataset.view)?.classList.contains('show'); if (open) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
+  tabs.forEach((t) => t.addEventListener('click', () => {
+    const was = document.getElementById(t.dataset.view)?.classList.contains('show');
+    Object.keys(views).forEach((v) => document.getElementById(v)?.classList.remove('show'));
+    if (!was) views[t.dataset.view]();
+    mark();
+  }));
+  new MutationObserver(mark).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  const bar = document.querySelector('.ws-bar'), fit = () => document.documentElement.style.setProperty('--bar', bar.offsetHeight + 'px');
+  addEventListener('resize', fit); fit();
+})();
+(() => { document.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', async () => {
   if (b.getAttribute('aria-pressed') === 'true') return;
   const says = document.getElementById('wsSays'); says.textContent = '';
   try {
