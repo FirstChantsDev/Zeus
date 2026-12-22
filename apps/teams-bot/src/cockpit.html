@@ -313,6 +313,24 @@ header{
 }
 .hist-back:hover{color:var(--blue);border-color:var(--blue);}
 .metrics{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;}
+/* ══ WHAT CLARUS SUGGESTS AND KNOWS ══ */
+.fy{margin:18px 0 6px;display:flex;flex-direction:column;gap:10px;}
+.fy-h{font-family:var(--head);font-weight:500;font-size:19px;letter-spacing:-.015em;}
+.fy-card{background:var(--s1);border:1px solid var(--line2);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:7px;}
+.fy-what{font-weight:600;font-size:14.5px;line-height:1.4;overflow-wrap:anywhere;}
+.fy-why{font-size:13px;line-height:1.5;color:var(--t2);overflow-wrap:anywhere;}
+.fy-card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.45;}
+.fy-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:3px;}
+.fy-row button,.fy-more{font-family:var(--body);font-weight:600;font-size:13px;border-radius:999px;padding:8px 15px;min-height:36px;cursor:pointer;border:1px solid var(--dash);background:none;color:var(--t2);}
+.fy-row button.go{background:var(--blue);border-color:var(--blue);color:#fff;}
+.fy-more{align-self:flex-start;}
+.fy-row button:focus-visible,.fy-more:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+.fy-done{font-size:13px;color:var(--green);}
+#knows{position:fixed;inset:0;z-index:121;background:var(--bg);display:none;overflow-y:auto;padding:0 22px 28px;}
+#knows.show{display:block;}
+.kn-list{max-width:760px;display:flex;flex-direction:column;}
+.kn-item{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);}
+.kn-item p{margin:0;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere;}.kn-item small{color:var(--t3);font-size:12.5px;}
 /* ══ LEDGER (Phase 18 M3) - one entry per decision, grouped by project ══ */
 #ledger{position:fixed;inset:0;z-index:121;background:var(--bg);display:none;overflow-y:auto;padding:0 22px 28px;}
 #ledger.show{display:block;}
@@ -769,6 +787,9 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
          chat is the only way to brief, so say why it isn't working. -->
     <div class="brief-note" id="chatOffNote" style="display:none;text-align:left;margin-top:14px">Briefing is unavailable - this server has no ANTHROPIC_API_KEY, which the briefing chat needs. Set it and restart the server.</div>
 
+    <!-- What Clarus picked up in earlier calls. Nothing is added without a press. -->
+    <div class="fy" id="forYou" style="display:none" aria-live="polite"></div>
+
     <!-- The chat briefing - the only way in. The agent matches what you say
          against your calendar and proposes the meeting it thinks you mean,
          with a one-tap confirm. -->
@@ -783,7 +804,16 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
     </div>
 
     <div class="brief-note">The agent joins as a participant. Your cockpit - and every steer you make - stays private to you.</div>
-    <div class="brief-note"><a href="#" onclick="openHistory();return false;" style="color:var(--t2)">View past meetings →</a></div>
+    <!-- Both views are reachable from the header DURING a meeting, but the
+         header is not on this screen - without these the ledger cannot be
+         opened at all unless an agent is running. -->
+    <div class="brief-note">
+      <a href="#" onclick="openHistory();return false;" style="color:var(--t2)">View past meetings →</a>
+      <span style="color:var(--t3);padding:0 8px">·</span>
+      <a href="#" onclick="openLedger();return false;" style="color:var(--t2)">View decision ledger →</a>
+      <span id="knowsLink" style="display:none"><span style="color:var(--t3);padding:0 8px">·</span>
+      <a href="#" onclick="openKnows();return false;" style="color:var(--t2)">What Clarus knows →</a></span>
+    </div>
   </div>
 </div>
 
@@ -794,6 +824,15 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
     <span class="hist-title" id="histTitle">Past meetings</span>
   </div>
   <div id="histBody"></div>
+</div>
+
+<!-- ══ WHAT CLARUS KNOWS - every fact it kept, each one removable ══ -->
+<div id="knows">
+  <div class="hist-head">
+    <button class="hist-back" onclick="document.getElementById('knows').classList.remove('show')">‹ Back</button>
+    <span class="hist-title">What Clarus knows</span>
+  </div>
+  <div id="knowsBody"></div>
 </div>
 
 <!-- ══ LEDGER (Phase 18 M3) - the company decision ledger ══ -->
@@ -827,7 +866,7 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
   <button class="hdr-back" id="hdrBack" style="display:none" onclick="location.href='/'" title="Back to all running agents">‹</button>
   <div class="wordmark">Clarus<em>.</em></div>
   <div class="meeting">
-    <span class="meeting-name" id="hdrMeet">Live Teams meeting</span>
+    <span class="meeting-name" id="hdrMeet">Your meeting</span>
     <span class="live" id="liveBadge"><span class="live-dot"></span><span id="liveText">CONNECTING…</span></span>
   </div>
   <div class="clock" id="clock">00:00</div>
@@ -835,12 +874,18 @@ main{flex:1;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:a
   <button class="hist-btn" id="histBtn" onclick="openHistory()" title="Past meetings - summaries, final boards, and the full audit trail">History</button>
   <button class="hist-btn" id="ledgerBtn" onclick="openLedger()" title="Every decision from every meeting, grouped by project">Ledger</button>
   <button class="join-btn" id="joinBtn" style="display:none" onclick="joinCall()" title="Open the meeting link so you join as yourself">Join call</button>
-  <button class="kill-btn" id="killBtn" style="display:none" onclick="killBot()" title="Shut the agent down - it leaves the meeting and stops making API calls">Kill bot</button>
+  <button class="kill-btn" id="killBtn" style="display:none" onclick="killBot()" title="Shut the agent down - it leaves the meeting and stops making API calls">End for Clarus</button>
   <div class="owner"><span id="ownerLabel">Your cockpit</span><span class="owner-chip" id="ownerChip">·</span></div>
 </header>
 
 <!-- ══ ATTENTION (Phase 5) - shown only when the room says it needs the owner ══ -->
 <div class="attention-strip" id="attention" style="display:none"></div>
+<div class="attention-strip" id="rejoin" style="display:none"><div class="mention">
+  <span class="mention-tag" id="rejoinTag"></span>
+  <span class="mention-quote"><span id="rejoinSay"></span> In Orvaly press <b>Bring my agent</b>, then paste the message here.</span>
+  <input id="rejoinCode" aria-label="Paste the Bring my agent message" placeholder="Paste it here" style="flex:1;min-width:180px;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--blue-bd);border-radius:10px;background:#fff">
+  <button class="join-btn" id="rejoinBtn" onclick="rejoinCall()">Bring back</button><span id="rejoinErr" role="alert" style="color:var(--red)"></span>
+</div></div>
 
 <main>
   <section class="panel" id="conditions">
@@ -1104,7 +1149,7 @@ function renderDashboard(sum){
 // ══ BRIEFING - chat only ═══════════════════════════════════
 // The form is gone: the chat gathers the meeting, the conditions and the
 // context, and the server accepts the brief when the owner confirms.
-const MAX_CONDITIONS = 5;
+const MAX_CONDITIONS = 8;
 // A meeting happening RIGHT NOW says so - you can send the agent into a
 // call that's already in progress and it joins immediately.
 const calWhen = (iso, mins) => {
@@ -1123,10 +1168,77 @@ let chatAutoOpened = false; // chat auto-start applied once (single-meeting flow
 // brief never bleeds into the next one.
 function startBriefChat(){
   bcStarted = true;
+  loadForYou();
   document.getElementById('bcThread').innerHTML = '';
   bcIntro();
   document.getElementById('bcInput').focus();
 }
+
+// ══ WHAT CLARUS SUGGESTS - from earlier calls, always the owner's yes first ══
+let fyData = null, fyAgendas = [], fyAll = false;
+const fyDone = {}; // id -> what just happened, shown in place of the buttons
+async function loadForYou(){
+  try{
+    const r = await fetch('/business');
+    if(!r.ok) return; // the shared hosted cockpit has no memory
+    fyData = await r.json();
+  }catch(e){ return; }
+  document.getElementById('knowsLink').style.display = '';
+  renderForYou();
+  // Matching to the calendar can take a few seconds: it arrives when it is ready.
+  try{ fyAgendas = (await (await fetch('/business/upcoming')).json()).agendas || []; renderForYou(); }catch(e){ /* no calendar */ }
+}
+const fyFrom = (f) => f.quote ? `${f.speaker} in “${f.meeting}”, ${ledWhen(f.date)}: “${f.quote}”` : `From “${f.meeting}”, ${ledWhen(f.date)}`;
+function renderForYou(){
+  const box = document.getElementById('forYou');
+  const cards = [];
+  for(const a of fyAgendas.filter((x) => x.status === 'new' || fyDone[x.meetingId])){
+    cards.push(`<div class="fy-card"><div class="fy-what">${esc(a.subject)}, ${esc(whenShort(a.start))}</div>
+      <div class="fy-why">I'd put ${a.items.length === 1 ? 'this' : 'these'} on it:</div><ul>${a.items.map((i) => `<li>${esc(i.label)}<div class="fy-why">${esc(i.why)}</div></li>`).join('')}</ul>
+      ${fyDone[a.meetingId] ? `<div class="fy-done">${esc(fyDone[a.meetingId])}</div>` : `<div class="fy-row"><button class="go" data-op="agenda-yes" data-id="${esc(a.meetingId)}">Yes, add ${a.items.length === 1 ? 'it' : 'them'}</button><button data-op="agenda-no" data-id="${esc(a.meetingId)}">No</button></div>`}</div>`);
+  }
+  const placed = new Set(fyAgendas.flatMap((a) => a.items.map((i) => i.ref)));
+  for(const s of (fyData.suggestions || []).filter((x) => !placed.has(x.id))){
+    const missed = s.kind === 'missed';
+    cards.push(`<div class="fy-card"><div class="fy-what">${esc(s.label)}</div>
+      <div class="fy-why">${missed ? 'Sounds decided, but it isn\'t in your ledger.' : esc(s.why || 'Still needs a decision.')}</div><div class="fy-why">${esc(fyFrom(s.from))}</div>
+      ${fyDone[s.id] ? `<div class="fy-done">${esc(fyDone[s.id])}</div>` : `<div class="fy-row"><button class="go" data-op="yes" data-id="${esc(s.id)}" data-kind="${s.kind}">${missed ? 'Add to ledger' : 'Put on my next call'}</button><button data-op="no" data-id="${esc(s.id)}">Not needed</button></div>`}</div>`);
+  }
+  const next = (fyData.next || []);
+  const shown = fyAll ? cards : cards.slice(0, 3);
+  box.style.display = cards.length || next.length ? '' : 'none';
+  box.innerHTML = (cards.length ? '<div class="fy-h">Clarus suggests</div>' + shown.join('') : '')
+    + (cards.length > shown.length ? `<button class="fy-more" data-op="more">Show ${cards.length - shown.length} more</button>` : '')
+    + (next.length ? `<div class="fy-why"><b>Going on your next call:</b> ${next.map((n) => esc(n.label)).join('; ')}</div>` : '');
+}
+document.getElementById('forYou').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.op === 'more'){ fyAll = true; renderForYou(); return; }
+  b.disabled = true;
+  const { op, id, kind } = b.dataset;
+  let a; try{ a = await (await fetch('/business', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, id }) })).json(); }catch(err){ a = { ok: false, error: 'Could not reach Clarus. Try again.' }; }
+  if(!a.ok){ b.disabled = false; b.textContent = a.error || 'Try again'; return; }
+  fyDone[id] = op === 'agenda-yes' ? 'Added. I\'ll have it ready when you send me in.' : op === 'agenda-no' ? 'OK, left off.' : op === 'no' ? 'OK, dropped.' : kind === 'missed' ? 'Added to your ledger.' : 'On your next call.';
+  renderForYou();
+});
+async function openKnows(){ document.getElementById('knows').classList.add('show'); await loadKnows(); }
+async function loadKnows(){
+  const body = document.getElementById('knowsBody');
+  let d; try{ d = await (await fetch('/business')).json(); }catch(e){ body.innerHTML = '<div class="led-empty">Could not load this. Try again.</div>'; return; }
+  const kinds = { person: 'People', project: 'Projects', goal: 'Goals', term: 'Words you use', way: 'How you work' };
+  body.innerHTML = `<div class="led-sub">What Clarus picked up from your calls, so it can ask less and suggest more. It never says these in a call. Remove anything and it won't come back.</div>
+    <div class="fy-row"><button data-op="${d.on ? 'off' : 'on'}">${d.on ? 'Stop learning' : 'Start learning again'}</button>${d.facts.length ? '<button data-op="forget-all">Forget everything</button>' : ''}</div>`
+    + (d.on ? '' : '<div class="led-sub" style="margin-top:12px">Learning is off. Nothing new is kept from your calls.</div>')
+    + (d.facts.length ? Object.keys(kinds).filter((k) => d.facts.some((f) => f.kind === k)).map((k) => `<div class="led-group">${kinds[k]}</div><div class="kn-list">${d.facts.filter((f) => f.kind === k).map((f) => `<div class="kn-item"><div><p>${esc(f.text)}</p><small>${esc(fyFrom(f.from))}</small></div><div class="fy-row"><button data-op="forget" data-id="${esc(f.id)}">Remove</button></div></div>`).join('')}</div>`).join('')
+      : '<div class="led-empty" style="margin-top:16px">Nothing yet. After your next call, what matters about your business shows up here.</div>');
+}
+document.getElementById('knowsBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.op === 'forget-all' && !confirm('Forget everything Clarus has learned, and its suggestions? Your ledger and meetings stay.')) return;
+  b.disabled = true;
+  try{ await fetch('/business', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: b.dataset.op, id: b.dataset.id }) }); }catch(err){ /* the list below shows what is true */ }
+  await loadKnows(); loadForYou();
+});
 
 // The chat's opening moves. A fresh page = a fresh conversation (the
 // server forgets the old thread - otherwise a reload, e.g. the Outlook
@@ -1145,8 +1257,10 @@ async function bcIntro(){
         const meetings = ((await (await fetch('/calendar/meetings')).json()).meetings) || [];
         const linked = meetings.filter((m) => m.joinUrl).length;
         calLine = linked
-          ? `Calendar connected (${s.account}) - I can see ${linked} upcoming Teams meeting${linked === 1 ? '' : 's'}, so just describe the one you mean.`
-          : `Calendar connected (${s.account}) - but I see no Teams meetings in the next two weeks. If yours is on a different account, paste its link instead.`;
+          ? `Calendar connected (${s.account}) - I can see ${linked} upcoming Teams meeting${linked === 1 ? '' : 's'}, so just name the one you mean and I'll read its invite for what you need to decide.`
+          : meetings.length
+          ? `Calendar connected (${s.account}) - I can see ${meetings.length} upcoming meeting${meetings.length === 1 ? '' : 's'}. Name one and I'll read its invite for what you need to decide.`
+          : `Calendar connected (${s.account}) - but I see no meetings in the next two weeks. If yours is on a different account, paste its link instead.`;
       }catch(e){
         calLine = 'Calendar connected, but I could not read it just now - you can still paste the meeting link.';
       }
@@ -1441,13 +1555,25 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => (
 
 // ══ RENDERERS (same visual output as the mock) ═══════════
 function renderHeader(state){
+  // An Orvaly call has no link to open from here, and the words should not say Teams.
+  if(state.platform === 'orvaly'){
+    if(!state.meetingName) document.getElementById('hdrMeet').textContent = 'Orvaly call';
+  }
   const badge = document.getElementById('liveBadge');
   const text = document.getElementById('liveText');
   if(!state.briefed){ badge.className='live warn'; text.textContent='AWAITING YOUR BRIEF'; }
   else if(state.meetingStatus === 'in-meeting'){ badge.className='live'; text.textContent='AGENT IN MEETING'; }
+  else if(state.meetingStatus === 'needs-code'){ badge.className='live warn'; text.textContent='READY FOR YOUR CODE'; }
+  else if(state.meetingStatus === 'dropped'){ badge.className='live bad'; text.textContent='OUT OF THE CALL'; }
   else if(state.meetingStatus === 'lobby'){ badge.className='live warn'; text.textContent='AGENT IN LOBBY'; }
   else if(state.meetingStatus === 'scheduled'){ badge.className='live warn'; text.textContent='SCHEDULED - JOINS BEFORE START'; }
   else { badge.className='live warn'; text.textContent='AGENT CONNECTING…'; }
+  const wantsCode = state.meetingStatus === 'needs-code';
+  document.getElementById('rejoin').style.display = wantsCode || state.meetingStatus === 'dropped' ? '' : 'none';
+  document.getElementById('rejoinTag').textContent = wantsCode ? 'BRING CLARUS IN' : 'CLARUS IS OUT OF THE CALL';
+  document.getElementById('rejoinSay').textContent = wantsCode ? 'Join your Orvaly call first.' : 'Your board is safe.';
+  document.getElementById('rejoinBtn').textContent = wantsCode ? 'Bring Clarus in' : 'Bring back';
+  if(state.codeProblem) document.getElementById('rejoinErr').textContent = state.codeProblem;
   if(state.meetingName){ document.getElementById('hdrMeet').textContent = state.meetingName; }
   // Phase 5: the cockpit belongs to whoever briefed the agent.
   if(state.ownerName){
@@ -1456,18 +1582,26 @@ function renderHeader(state){
     document.getElementById('ownerChip').textContent = state.ownerName[0].toUpperCase();
   }
   // Phase 5: Join call - shown as soon as the bot has told us the link.
-  if(state.meetingUrl){
+  if(state.meetingUrl && state.platform !== 'orvaly'){
     meetingLink = state.meetingUrl;
     document.getElementById('joinBtn').style.display = '';
   }
   // Kill switch - only the local bot offers it (the hosted cockpit doesn't).
-  if(state.canShutdown){
+  if(state.canShutdown && (state.briefed || state.platform !== 'orvaly')){
     document.getElementById('killBtn').style.display = '';
   }
 }
 
 // The kill switch: confirms, tells the bot to shut down, then marks the
 // cockpit dead. The process exits moments later, so polling stops too.
+async function rejoinCall(){
+  const err = document.getElementById('rejoinErr'), box = document.getElementById('rejoinCode');
+  err.textContent = '';
+  try{
+    const r = await (await fetch('/rejoin', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ code: box.value }) })).json();
+    if(r.ok){ box.value = ''; err.textContent = 'Going back in. Admit Clarus from the lobby.'; } else { err.textContent = r.error; }
+  }catch(e){ err.textContent = 'Could not reach Clarus.'; }
+}
 let killed = false;
 async function killBot(){
   if(!confirm('Shut the agent down? It leaves the meeting and stops making API calls.')) return;
@@ -1538,7 +1672,7 @@ function clashCardHtml(c){
       <button class="clash-btn" data-clash="${esc(c.id)}" onclick="clashAskDecider(this.dataset.clash)">Ask the decider</button>
       <button class="clash-btn quiet" data-clash="${esc(c.id)}" onclick="clashDismiss(this.dataset.clash)">Not a clash, both stand</button>
     </div>
-    <div class="clash-note">Clarus flags the clash; you decide. The other decision is marked Superseded and kept, never deleted. "Ask the decider" drafts a message for you to approve. Nothing is sent.</div>
+    <div class="clash-note">Clarus flags the clash; you decide. The other decision is marked Superseded and kept, never deleted. "Ask the decider" opens a drafted email in your Outlook. Nothing is sent until you press Send.</div>
   </div>`;
 }
 const clashPost = async (url, body) => {
@@ -1560,7 +1694,16 @@ async function clashDismiss(clashId){
   loadLedger();
 }
 async function clashAskDecider(clashId){
+  // Opened before the request, inside the click, or the browser blocks it as a pop-up.
+  const tab = window.open('', '_blank');
   const r = await clashPost('/ledger/ask-decider', { clashId });
+  if(r && r.ok && r.email && tab){
+    const work = sendInfo && sendInfo.sender && !/@(outlook|hotmail|live|msn)\./i.test(sendInfo.sender);
+    const q = ['to', 'subject', 'body'].filter((k) => r.email[k]).map((k) => k + '=' + encodeURIComponent(r.email[k])).join('&');
+    tab.location.href = 'https://outlook.' + (work ? 'office.com' : 'live.com') + '/mail/0/deeplink/compose?' + q;
+    return;
+  }
+  if(tab) tab.close();
   if(r && r.ok && r.recordFile){ openLedgerRecord(r.recordFile); } // the draft waits there for approval
 }
 
@@ -1677,8 +1820,12 @@ async function loadLedger(){
     body.innerHTML = '<div class="led-sub">One record of what was decided, across every meeting. The room decides; Clarus records it with the words that closed it.</div>'
       + `<form class="led-ask" onsubmit="ledgerAsk();return false;"><input id="ledQuestion" maxlength="500" autocomplete="off" aria-label="Ask the ledger" placeholder="Ask the ledger, e.g. Why did we move the Atlas launch to the 14th?"><button type="submit"${ledgerAsking ? ' disabled' : ''}>Ask</button></form>`
       + ledgerAnswerHtml()
+      // Filters BEFORE the clash cards: with a pile of open clashes the
+      // project picker sat a long scroll down and looked missing. The clash
+      // list already follows the chosen project, so picking one clears the rest.
+      + `<div class="led-filters">${projectPicker}${chips}</div>`
       + (data.clashes || []).map(clashCardHtml).join('')
-      + `<div class="led-filters">${projectPicker}${chips}</div>` + listHtml
+      + listHtml
       + ledgerConnectHtml(tokenStatus, slackStatus);
     const box = document.getElementById('ledQuestion');
     if(box && askDraft) box.value = askDraft;
@@ -1790,10 +1937,22 @@ async function loadHistoryList(){
 
 async function openRecord(file){
   try{
+    await refreshSendInfo();
     const r = await fetch('/history/' + file);
     if(!r.ok) return;
     renderRecordDetail(await r.json(), file);
   }catch(e){ /* stay on the list */ }
+}
+
+// 12 Dec: can THIS cockpit send approved follow-ups from the owner's
+// Outlook, and as whom? (The hosted hub serves this same page without
+// canSend, and keeps the copy / mailto / .ics handoff.)
+let sendInfo = { canSend: false, sender: null };
+async function refreshSendInfo(){
+  try{
+    const s = await (await fetch('/calendar/status')).json();
+    sendInfo = { canSend: Boolean(s.canSend), sender: s.sender || null };
+  }catch(e){ sendInfo = { canSend: false, sender: null }; }
 }
 
 // Phase 14: one drafted follow-up action as a card - icon chip, kicker
@@ -1809,12 +1968,13 @@ function renderActionCard(a){
     : a.type === 'email'
       ? `EMAIL${a.recipients && a.recipients.length ? ' · ' + esc(a.recipients[0].name.toUpperCase()) : ''}`
       : 'SHARE THE RECORD';
-  const badge = a.status === 'approved' ? '✓ APPROVED' : a.status === 'dismissed' ? 'DISMISSED' : '';
+  const badge = a.status === 'sent' ? (a.type === 'calendar' ? '✓ BOOKED' : '✓ SENT') : a.status === 'sending' ? 'SENDING…'
+    : a.status === 'send-failed' ? 'NOT SENT' : a.status === 'approved' ? '✓ APPROVED' : a.status === 'dismissed' ? 'DISMISSED' : '';
   const chips = (a.recipients || []).map((r) =>
     `<span class="rcpt-chip${r.email ? ' mail' : ''}">${esc(r.name)}${r.email ? ` · ${esc(r.email)}` : ''}</span>`
   ).join('');
   // The Add Clarus toggle (calendar only) - visible until dismissed.
-  const toggle = (a.type === 'calendar' && a.status !== 'dismissed') ? `
+  const toggle = (a.type === 'calendar' && !['dismissed', 'sent', 'sending'].includes(a.status)) ? `
     <div class="addc${a.addClarus === false ? ' off' : ''}" onclick="toggleClarus('${esc(a.id)}')">
       <span class="sw"><i></i></span>
       <span class="lb"><b>Add Clarus to this meeting</b><span>${a.addClarus === false ? 'Not attending - book as a normal meeting' : 'Attending · 1 condition pre-loaded'}</span></span>
@@ -1823,8 +1983,8 @@ function renderActionCard(a){
   // Milestone 3: the follow-up's time lives on the card - approving with
   // Add Clarus on schedules the agent for exactly this time, and the .ics
   // uses it too. One picker, both jobs.
-  const picker = (a.type === 'calendar' && a.status !== 'dismissed')
-    ? `<div class="handoff" style="margin-top:9px"><input class="time-input" type="datetime-local" id="when-${esc(a.id)}" value="${defaultFollowUpTime()}" ${a.status === 'approved' ? '' : ''}></div>`
+  const picker = (a.type === 'calendar' && !['dismissed', 'sent', 'sending'].includes(a.status))
+    ? `<div class="handoff" style="margin-top:9px"><input class="time-input" type="datetime-local" id="when-${esc(a.id)}" value="${a.when ? localInputValue(a.when) : defaultFollowUpTime()}" ${a.status === 'approved' ? '' : ''}></div>`
     : '';
   // Phase 18 M6: a Slack post names its channel on the card. Approving SENDS it.
   const channelPicker = (a.type === 'slack-post' && a.status === 'proposed')
@@ -1842,7 +2002,7 @@ function renderActionCard(a){
         <button class="abtn ghost" onclick="actionOp('${esc(a.id)}', 'dismiss')">Dismiss</button>
         <button class="abtn" onclick="approveAction('${esc(a.id)}')">Approve${a.type === 'email' ? '' : a.type === 'calendar' ? ' booking' : a.type === 'slack-post' ? ' and post' : ''}</button>
       </div>`
-    : a.status === 'approved' ? renderHandoff(a) : '';
+    : ['approved', 'sending', 'sent', 'send-failed'].includes(a.status) ? renderHandoff(a) : '';
   return `<div class="action-card ${a.status}" id="action-${esc(a.id)}">
     <div class="action-hd"><span class="action-ic">${icon}</span><span class="action-k">${kicker}</span><span class="action-badge">${badge}</span></div>
     <div class="action-title">${esc(a.title)}</div>
@@ -1860,6 +2020,9 @@ function renderActionCard(a){
 
 // The approved card hands the owner the finished content in a usable form.
 function renderHandoff(a){
+  if((a.type === 'email' || a.type === 'calendar') && (sendInfo.canSend || ['sending', 'sent', 'send-failed'].includes(a.status))){
+    return renderSend(a);
+  }
   if(a.type === 'slack-post'){
     const where = a.slack ? a.slack.channel : (a.channel || '');
     return `<div class="handoff"><span class="copy-done">✓ Posted to #${esc(where)}</span>${a.slack && a.slack.permalink ? ` <a class="led-ext" href="${esc(a.slack.permalink)}" target="_blank" rel="noopener">Open in Slack ↗</a>` : ''}</div>`;
@@ -1879,6 +2042,93 @@ function renderHandoff(a){
     </div>`;
   }
   return `<div class="handoff"><button class="abtn" onclick="copyAction('${esc(a.id)}', this)">Copy the record summary</button></div>`;
+}
+
+// 12 Dec: approved email / meeting -> sent from the owner's own Outlook.
+// The owner confirms exactly who gets it; the server holds it 30 seconds
+// (cancellable) before anything leaves.
+function renderSend(a){
+  const isCal = a.type === 'calendar';
+  const to = (a.recipientsFinal || []).map((r) => r.email);
+  if(a.status === 'sent'){
+    const list = esc(to.join(', '));
+    if(!isCal) return `<div class="handoff"><span class="copy-done">✓ Sent from ${esc(a.sentAs || 'your Outlook')} to ${list}</span></div>`;
+    const when = a.when ? new Date(a.when).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const b = a.booked || {};
+    const orv = a.orvaly ? (a.orvaly.posted
+      ? '<div class="copy-done" style="margin-top:6px">✓ Posted in the Orvaly meeting thread</div>'
+      : `<div class="clash-note" style="margin-top:6px">Not posted to Orvaly: ${esc(a.orvaly.why || 'unknown reason')}</div>`) : '';
+    return `<div class="handoff" style="flex-direction:column;align-items:flex-start;gap:4px">
+      <span class="copy-done">✓ Booked in ${esc(a.sentAs || 'your')} calendar · ${esc(when)} · invites sent to ${list}</span>
+      <span>${[
+        b.webLink ? `<a class="led-ext" href="${esc(b.webLink)}" target="_blank" rel="noopener">Open in Outlook ↗</a>` : '',
+        b.joinUrl ? `<a class="led-ext" href="${esc(b.joinUrl)}" target="_blank" rel="noopener">Teams link ↗</a>` : '<span class="clash-note">no Teams link (your account doesn\'t offer one)</span>',
+      ].filter(Boolean).join(' · ')}</span>
+    </div>${orv}`;
+  }
+  if(a.status === 'sending'){
+    const left = Math.max(0, Math.ceil((Date.parse(a.sendAt) - Date.now()) / 1000));
+    return `<div class="handoff">
+      <span class="copy-done" id="count-${esc(a.id)}">${isCal ? 'Booking' : 'Sending'} in ${left}s…</span>
+      <button class="abtn ghost" onclick="actionOp('${esc(a.id)}', 'cancel')">Cancel</button>
+    </div>`;
+  }
+  // approved / send-failed: confirm the recipients, then send.
+  if(!sendInfo.sender){
+    return `<div class="handoff">
+      <a class="abtn" href="/calendar/send-auth">Allow Clarus to send from Outlook</a>
+      <button class="abtn ghost" onclick="copyAction('${esc(a.id)}', this)">Copy draft</button>
+    </div>
+    <div class="clash-note" style="margin-top:6px">One-time Microsoft sign-in. After that, an approved ${isCal ? 'meeting is booked in your calendar with a Teams link' : 'email goes from your own Outlook'} only when you press ${isCal ? 'Book' : 'Send'}.</div>`;
+  }
+  const start = (a.recipientsFinal && a.recipientsFinal.length ? a.recipientsFinal : (a.recipients || [])).filter((r) => r.email).map((r) => r.email);
+  const noEmail = (a.recipients || []).filter((r) => !r.email).map((r) => r.name);
+  const err = a.status === 'send-failed' && a.failureReason ? `<div class="action-err">Not sent: ${esc(a.failureReason)}</div>` : '';
+  const formErr = actionErrors[a.id] ? `<div class="action-err">${esc(actionErrors[a.id])}</div>` : '';
+  return `${err}
+    <div class="action-chan" style="margin-top:9px"><label for="to-${esc(a.id)}">To</label><input id="to-${esc(a.id)}" style="flex:1;width:auto" value="${esc(start.join(', '))}" placeholder="name@company.com, ..." autocomplete="off"></div>
+    ${noEmail.length ? `<div class="clash-note" style="margin-top:6px">No email address for ${esc(noEmail.join(', '))} - type it in to include them.</div>` : ''}
+    <div class="handoff">
+      <button class="abtn" onclick="sendAction('${esc(a.id)}')">${a.status === 'send-failed' ? 'Try again' : isCal ? 'Book in Outlook' : 'Send from Outlook'}</button>
+      <button class="abtn ghost" onclick="copyAction('${esc(a.id)}', this)">Copy</button>
+    </div>
+    <div class="clash-note" style="margin-top:6px">From ${esc(sendInfo.sender)}${isCal ? ' · Microsoft sends the invites, with a Teams link on work accounts · also posted in the Orvaly thread if this was an Orvaly call' : ''}. You'll have 30 seconds to cancel.</div>
+    ${formErr}`;
+}
+
+let sendTicker = null;
+function sendAction(id){
+  const a = findAction(id);
+  const toEl = document.getElementById(`to-${id}`);
+  const whenEl = document.getElementById(`when-${id}`);
+  const recipients = (toEl ? toEl.value : '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const extra = { recipients };
+  if(a && a.type === 'calendar') extra.when = whenEl && whenEl.value ? new Date(whenEl.value).toISOString() : '';
+  actionOp(id, 'send', extra).then(watchSends);
+}
+
+// While anything is in its hold, count down and re-read the record when it lands.
+function watchSends(){
+  if(sendTicker) clearInterval(sendTicker);
+  sendTicker = setInterval(async () => {
+    const pending = ((lastRecord && lastRecord.actions) || []).filter((x) => x.status === 'sending');
+    if(!pending.length){ clearInterval(sendTicker); sendTicker = null; return; }
+    for(const x of pending){
+      const el = document.getElementById(`count-${x.id}`);
+      const left = Math.ceil((Date.parse(x.sendAt) - Date.now()) / 1000);
+      if(el) el.textContent = left > 0 ? `${x.type === 'calendar' ? 'Booking' : 'Sending'} in ${left}s…` : (x.type === 'calendar' ? 'Booking…' : 'Sending…');
+    }
+    if(pending.some((x) => Date.parse(x.sendAt) + 1500 < Date.now()) && currentRecordFile){
+      try{ const r = await fetch('/history/' + currentRecordFile); if(r.ok) renderRecordDetail(await r.json(), currentRecordFile); }catch(e){}
+    }
+  }, 1000);
+}
+
+// An ISO time as a datetime-local value, in the viewer's own time zone.
+function localInputValue(iso){
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 // Next weekday at 10:00, as a datetime-local value.
@@ -2356,7 +2606,7 @@ async function poll(){
     const badge = document.getElementById('liveBadge');
     const text = document.getElementById('liveText');
     badge.className='live bad';
-    text.textContent='COCKPIT OFFLINE - IS THE BOT RUNNING?';
+    text.textContent='RECONNECTING TO CLARUS';
   }
 }
 // Decide the view first (dashboard vs single meeting), then start polling.

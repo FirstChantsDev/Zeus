@@ -91,13 +91,18 @@ type LedgerCore = {
         { ok: true, stands: LedgerEntry, replaced: LedgerEntry, confirmedBy: string, at: string } | { ok: false, status: number, error: string };
     dismissClash(clashId: string, dismissedBy: string): { ok: true } | { ok: false, status: number, error: string };
     appendRecordEvent(recordPath: string, event: { type: string, detail: string, data?: Record<string, unknown> }): boolean;
-    draftAskDecider(clashId: string, recordsDirectory: string): { ok: true, recordFile: string, actionId: string } | { ok: false, status: number, error: string };
+    draftAskDecider(clashId: string, recordsDirectory: string): { ok: true, recordFile: string, actionId: string, email?: { to: string, subject: string, body: string } } | { ok: false, status: number, error: string };
     checkClosure(
         closure: { project: string, label: string, note?: string, evidence?: Array<{ speaker: string, quote: string }> },
         currentEntries: LedgerEntry[],
         apiKey: string,
     ): Promise<{ earlierId: string, earlierStatement: string, message: string } | null>;
+    /** Free pre-filter for the proactive flag: current entries a spoken line plausibly concerns. */
+    statementCandidates(text: string, project: string): LedgerEntry[];
+    /** One API call: does the line restate something the record has moved past? */
+    checkStatement(statement: string, candidates: LedgerEntry[], apiKey: string): Promise<{ entryId: string, statement: string, message: string } | null>;
     get(id: string): LedgerEntry | null;
+    addApproved(d: { id: string, project: string, statement: string, decider: string, from: { meeting: string, date: string, speaker: string, quote: string, recordFile: string | null }, by: string }): void;
 };
 
 export const Ledger = core;

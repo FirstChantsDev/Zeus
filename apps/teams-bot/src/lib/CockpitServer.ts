@@ -1,3 +1,4 @@
+import * as Business from './BusinessMemory';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
@@ -6,13 +7,17 @@ import { Condition, MAX_CONDITIONS } from '../conditions';
 import { listRecords, readRecord, computeMetrics, applyActionUpdate, recordsDir } from './MeetingRecord';
 import { Ledger } from './Ledger';
 import { CalendarLike, UpcomingMeeting } from './CalendarConnector';
+import { startSend, cancelSend, dispatchSend, recoverInterruptedSends, SEND_HOLD_MS } from './FollowUps';
+import { postFollowUpToOrvaly } from '../connectors/orvaly/thread';
+import { loadAuth as loadOrvalyAuth } from '../connectors/orvaly/auth';
 
 /** Phase 10 M3: one turn of the chat-mode briefing, answered by the model
  *  (wired to Nudger.briefChat in gate.ts; null when there's no API key). */
 export type BriefChatHandler = (
     history: Array<{ from: 'owner' | 'agent', text: string }>,
-    meetings: Array<{ index: number, subject: string, start: string, durationMinutes: number, hasTeamsLink: boolean, account: string | null }>,
+    meetings: Array<{ index: number, subject: string, start: string, durationMinutes: number, hasTeamsLink: boolean, account: string | null, description?: string }>,
     calendarConnected: boolean,
+    ids: Array<{ id: string }>,
 ) => Promise<{
     reply: string,
     proposeMeeting: number | null,
@@ -48,6 +53,10 @@ export type TranscriptRecord = {
     ts: string;
     /** true if this line closed one of the owner's conditions */
     hit: boolean;
+    /** Said by an AI agent, not a person: shown on the board, never judged. */
+    fromAgent?: boolean;
+    /** The owner answering Clarus's own question ("yes, track it"): agrees to no outcome. */
+    toClarus?: boolean;
 };
 
 /** The owner's typed brief, exactly as submitted from the briefing screen */
@@ -82,7 +91,11 @@ export type Brief = {
 /** A live board change made from the cockpit (edit an existing condition, or add one) */
 export type ConditionChange =
     | { kind: 'edited', id: string, before: string, after: string, reopened: boolean }
-    | { kind: 'added', id: string, label: string };
+    | { kind: 'added', id: string, label: string }
+    | { kind: 'removed', id: string, label: string, status: string };
+
+/** One change to the board, from the cockpit or from the owner in the call. */
+export type ConditionOp = { op: 'edit' | 'add' | 'remove', id?: string, label?: string };
 
 /** Phase 5: one moment the room named the owner in a way that needs them */
 export type MentionRecord = {
@@ -116,6 +129,28 @@ export class CockpitServer {
     private meetingUrl: string;
     /** Phase 10: the owner's Outlook calendar, when configured (read-only) */
     private readonly calendar: CalendarLike | null;
+    /** 12 Dec: sends waiting out their 30-second hold, "file#actionId" -> timer */
+    private readonly sendTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    private _scheduleSend(file: string, actionId: string) {
+        const key = `${file}#${actionId}`;
+        this._clearSend(file, actionId);
+        this.sendTimers.set(key, setTimeout(() => {
+            this.sendTimers.delete(key);
+            void dispatchSend(file, actionId, {
+                calendar: this.calendar,
+                // Only when Clarus is signed in to Orvaly; otherwise just Outlook.
+                postToOrvaly: loadOrvalyAuth() || process.env.ORVALY_TOKEN ? postFollowUpToOrvaly : null,
+            });
+        }, SEND_HOLD_MS));
+    }
+
+    private _clearSend(file: string, actionId: string) {
+        const key = `${file}#${actionId}`;
+        const timer = this.sendTimers.get(key);
+        if (timer) clearTimeout(timer);
+        this.sendTimers.delete(key);
+    }
     /** Phase 10 M3: the chat-mode briefing brain (null without an API key) */
     private readonly onBriefChat: BriefChatHandler | null;
     /** The chat briefing so far, and the last calendar fetch (URLs stay here, server-side) */
@@ -126,12 +161,15 @@ export class CockpitServer {
     /** Called ONCE with the owner's brief when POST /setup accepts it */
     private readonly onSetup: (brief: Brief) => void;
     /** Kill switch: called when the owner presses the cockpit's Kill bot button */
-    private readonly onShutdown: () => void;
+    private readonly onShutdown: (restarting: boolean) => void;
     /** Live condition editing: called after POST /conditions mutates the board,
      *  so the caller can audit-log the change and re-judge the transcript. */
     private readonly onConditionsChanged: (change: ConditionChange) => void;
 
-    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'unknown' = 'connecting';
+    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown' = 'connecting';
+    private codeProblem = '';
+    /** Set while Clarus is out of the call and waiting for a new code. */
+    private onNewCode: ((code: string) => void) | null = null;
     private briefed = false;
     private briefedAt: string | null = null;
     private meetingName: string | null = null;
@@ -155,7 +193,7 @@ export class CockpitServer {
         meetingUrl: string,
         onCommand: (instruction: string) => void,
         onSetup: (brief: Brief) => void,
-        onShutdown: () => void,
+        onShutdown: (restarting: boolean) => void,
         onConditionsChanged?: (change: ConditionChange) => void,
         calendar?: CalendarLike | null,
         onBriefChat?: BriefChatHandler | null,
@@ -179,7 +217,7 @@ export class CockpitServer {
      */
 
     /** Records a finished caption line. Returns the record so the caller can flag it as a hit later. */
-    public addTranscriptLine(line: { speaker: string, text: string, ts: string }): TranscriptRecord {
+    public addTranscriptLine(line: { speaker: string, text: string, ts: string, fromAgent?: boolean }): TranscriptRecord {
         const record: TranscriptRecord = { ...line, hit: false };
         this.transcript.push(record);
         if (this.transcript.length > CockpitServer.MAX_TRANSCRIPT_LINES) {
@@ -198,6 +236,15 @@ export class CockpitServer {
         });
     }
 
+    /** The last few lines said by PEOPLE - what decisions are judged on. On
+     *  21 Dec a note from another company's agent reopened a decision. */
+    public recentPeople(count: number): TranscriptRecord[] {
+        // "Yes please, track that" answers Clarus. A practice call read it as a yes
+        // to the £40 somebody had just floated, and closed the price (21 Dec).
+        return this.transcript.filter((l) => !l.fromAgent).slice(-count)
+            .map((l) => (l.toClarus ? { ...l, text: `${l.text} [said to Clarus about its own question. It agrees to NO outcome]` } : l));
+    }
+
     /** The last few transcript lines - context for steer execution */
     public recentTranscript(count: number): TranscriptRecord[] {
         return this.transcript.slice(-count);
@@ -214,7 +261,27 @@ export class CockpitServer {
     }
 
     /** Lets the cockpit header show where the agent is (scheduled / lobby / in meeting) */
-    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'unknown') {
+    /** Out of the call and can't get back alone: the board asks for a new code. null = gave up waiting. */
+    public waitForCode(ms: number, status: 'dropped' | 'needs-code' = 'dropped', problem = ''): Promise<string | null> {
+        this.meetingStatus = status;
+        this.codeProblem = problem;
+        return new Promise((resolve) => {
+            const done = (code: string | null) => { clearTimeout(timer); this.onNewCode = null; resolve(code); };
+            const timer = setTimeout(() => done(null), ms);
+            this.onNewCode = done;
+        });
+    }
+
+    /** Carrying on after a restart: what the board showed before it. */
+    public carry() { return { nudges: this.nudges, mentions: this.mentions, transcript: this.transcript, meetingJoinedAt: this.meetingJoinedAt }; }
+    public resume(from: Partial<ReturnType<CockpitServer['carry']>>) {
+        this.nudges.unshift(...(from.nudges ?? []));
+        this.mentions.unshift(...(from.mentions ?? []));
+        this.transcript.unshift(...(from.transcript ?? []));
+        if (from.meetingJoinedAt) this.meetingJoinedAt = from.meetingJoinedAt;
+    }
+
+    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown') {
         // Phase 4: the meeting clock starts the first time the bot is in the room.
         if (status === 'in-meeting' && !this.meetingJoinedAt) {
             this.meetingJoinedAt = new Date().toISOString();
@@ -272,8 +339,12 @@ export class CockpitServer {
                     const status = this.calendar
                         ? await this.calendar.status().catch(() => ({ configured: true, connected: false, account: null, accounts: [] as string[], selected: 'all' }))
                         : { configured: false, connected: false, account: null, accounts: [] as string[], selected: 'all' };
+                    // 12 Dec: who approved follow-ups go from (null = sending not allowed yet).
+                    // canSend tells the page this cockpit CAN send - the hosted hub
+                    // serves the same page without it, and keeps the old handoff.
+                    const sender = this.calendar?.sender && status.connected ? await this.calendar.sender().catch(() => null) : null;
                     res.writeHead(200, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify(status));
+                    res.end(JSON.stringify({ ...status, canSend: Boolean(this.calendar?.sendMail) && status.configured, sender }));
                 })();
             } else if (url === '/calendar/select' && req.method === 'POST') {
                 // Which calendar feeds the pick-list: 'all' or one account.
@@ -299,6 +370,19 @@ export class CockpitServer {
                         res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'disconnect failed' }));
                     }
                 });
+            } else if (url === '/calendar/send-auth') {
+                // "Allow Clarus to send from Outlook" - the opt-in wider sign-in.
+                void (async () => {
+                    try {
+                        if (!this.calendar?.sendAuthUrl) throw new Error('not supported');
+                        res.writeHead(302, { location: await this.calendar.sendAuthUrl() });
+                        res.end();
+                    } catch (error) {
+                        this.logger.error({ message: 'Send sign-in URL failed', data: error });
+                        res.writeHead(500, { 'content-type': 'text/plain' });
+                        res.end('Calendar is not configured - set MS_CLIENT_ID and MS_CLIENT_SECRET in .env');
+                    }
+                })();
             } else if (url === '/calendar/auth') {
                 // "Connect calendar" → bounce to Microsoft's own sign-in page.
                 void (async () => {
@@ -316,10 +400,12 @@ export class CockpitServer {
                 // Microsoft sends the owner back here with a one-time code.
                 void (async () => {
                     try {
-                        const code = new URL(req.url ?? '/', 'http://localhost').searchParams.get('code') ?? '';
-                        const account = await this.calendar!.handleCallback(code);
+                        const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+                        const state = params.get('state');
+                        const account = await (this.calendar as { handleCallback(code: string, state?: string | null): Promise<string> }).handleCallback(params.get('code') ?? '', state);
+                        const what = state === 'send' ? 'Clarus may now send approved follow-ups from' : 'Calendar connected as';
                         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-                        res.end(`<meta http-equiv="refresh" content="2;url=/"><body style="background:#0d1210;color:#eef4f0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh"><p>Calendar connected as <b>${account.replace(/</g, '&lt;')}</b> - taking you back…</p></body>`);
+                        res.end(`<meta http-equiv="refresh" content="2;url=/"><body style="background:#0d1210;color:#eef4f0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh"><p>${what} <b>${account.replace(/</g, '&lt;')}</b> - taking you back…</p></body>`);
                     } catch (error) {
                         this.logger.error({ message: 'Calendar sign-in failed', data: error });
                         res.writeHead(500, { 'content-type': 'text/plain' });
@@ -377,6 +463,37 @@ export class CockpitServer {
                     : Ledger.tokenStatus();
                 res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
                 res.end(JSON.stringify(payload));
+            } else if (url === '/business' && req.method === 'POST') {
+                // The owner's answers: nothing is added anywhere without one of these.
+                void this._readJson(req).then((raw) => {
+                    const b = raw as { op?: unknown, id?: unknown, label?: unknown };
+                    const id = typeof b.id === 'string' ? b.id : '', op = String(b.op ?? '');
+                    const by = this.ownerName || process.env.CLARUS_OWNER_NAME || 'the owner';
+                    let r: { ok: boolean, status?: number, error?: string } = { ok: true };
+                    if (op === 'yes' || op === 'no' || op === 'undo') r = Business.answer(id, op, typeof b.label === 'string' ? b.label : '', by);
+                    else if (op === 'agenda-yes' || op === 'agenda-no') r.ok = Business.answerAgenda(id, op === 'agenda-yes');
+                    else if (op === 'forget') r.ok = Business.forget(id);
+                    else if (op === 'forget-all') Business.forgetAll();
+                    else if (op === 'on' || op === 'off') Business.setLearning(op === 'on');
+                    else r = { ok: false, status: 400, error: 'unknown' };
+                    res.writeHead(r.ok ? 200 : r.status ?? 404, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify(r.ok ? { ok: true } : { ok: false, error: r.error ?? 'That has gone. Refresh the page.' }));
+                });
+            } else if (url === '/business') {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify(Business.view()));
+            } else if (url === '/business/upcoming') {
+                // What to put on the meetings already in the calendar.
+                void (async () => {
+                    let agendas: unknown[] = [];
+                    try {
+                        if (this.calendar && (await this.calendar.status()).connected) {
+                            agendas = await Business.planUpcoming(await this.calendar.upcomingMeetings(), process.env.ANTHROPIC_API_KEY ?? '');
+                        }
+                    } catch (error) { this.logger.error({ message: 'Could not plan the coming meetings', data: error }); }
+                    res.writeHead(200, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify({ agendas }));
+                })();
             } else if (url === '/ledger') {
                 // Phase 18 M3: the company decision ledger - filtered entries
                 // plus the filter options (projects, per-status counts).
@@ -432,7 +549,19 @@ export class CockpitServer {
                 req.on('data', (chunk) => { body += chunk; });
                 req.on('end', () => {
                     try {
-                        const parsed = JSON.parse(body) as { actionId?: unknown, op?: unknown, body?: unknown, addClarus?: unknown };
+                        const parsed = JSON.parse(body) as { actionId?: unknown, op?: unknown, body?: unknown, addClarus?: unknown, recipients?: unknown, when?: unknown };
+                        const actionId = typeof parsed.actionId === 'string' ? parsed.actionId : '';
+                        // 12 Dec: Send (held 30 s on the server) and Cancel.
+                        if (parsed.op === 'send' || parsed.op === 'cancel') {
+                            const sendResult = parsed.op === 'send'
+                                ? startSend(file, { actionId, recipients: parsed.recipients, when: parsed.when })
+                                : cancelSend(file, actionId);
+                            if (sendResult.ok && parsed.op === 'send') this._scheduleSend(file, actionId);
+                            if (sendResult.ok && parsed.op === 'cancel') this._clearSend(file, actionId);
+                            res.writeHead(sendResult.ok ? 200 : sendResult.status, { 'content-type': 'application/json' });
+                            res.end(JSON.stringify(sendResult.ok ? { ok: true, record: sendResult.record, holdMs: SEND_HOLD_MS } : { ok: false, error: sendResult.error }));
+                            return;
+                        }
                         const result = applyActionUpdate(file, {
                             actionId: typeof parsed.actionId === 'string' ? parsed.actionId : '',
                             op: typeof parsed.op === 'string' ? parsed.op : '',
@@ -447,16 +576,31 @@ export class CockpitServer {
                     }
                 });
             } else if (url.startsWith('/history/')) {
-                const record = readRecord(url.slice('/history/'.length));
+                const recordFile = url.slice('/history/'.length);
+                // A send left 'sending' by a restart (no timer here) is marked failed, never left hanging.
+                if (![...this.sendTimers.keys()].some((k) => k.startsWith(`${recordFile}#`))) recoverInterruptedSends(recordFile);
+                const record = readRecord(recordFile);
                 res.writeHead(record ? 200 : 404, { 'content-type': 'application/json' });
                 res.end(JSON.stringify(record ?? { ok: false, error: 'record not found' }));
+            } else if (url === '/rejoin' && req.method === 'POST') {
+                void this._readJson(req).then((raw) => {
+                    const text = String((raw as { code?: unknown }).code ?? '');
+                    // The whole "Join my Orvaly call ..." message can be pasted, not just the code.
+                    const code = /https?:\/\/\S+/.exec(text)?.[0] ?? /\b\d{4}-[A-Z]{2}\b/i.exec(text)?.[0] ?? '';
+                    const ok = Boolean(code && this.onNewCode);
+                    res.writeHead(ok ? 200 : 409, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify(ok ? { ok } : { ok, error: this.onNewCode ? 'I could not find a code in that. Paste the whole message from Bring my agent.' : 'Clarus is not waiting for a code.' }));
+                    if (ok) this.onNewCode!(code);
+                });
             } else if (url === '/shutdown' && req.method === 'POST') {
                 // The kill switch. Answer first so the page hears the "ok"
                 // before the process (and this server with it) goes away.
                 res.writeHead(200, { 'content-type': 'application/json' });
                 res.end(JSON.stringify({ ok: true }));
                 console.log('\nKILL >>> shutdown requested from the cockpit.');
-                setTimeout(() => this.onShutdown(), 300);
+                // ?restart=1: back in a moment with a new version - keep the meeting open.
+                const restarting = /[?&]restart=1\b/.test(req.url ?? '');
+                setTimeout(() => this.onShutdown(restarting), 300);
             } else {
                 res.writeHead(404, { 'content-type': 'text/plain' });
                 res.end('Not found');
@@ -468,7 +612,8 @@ export class CockpitServer {
             this.logger.error({ message: `Cockpit server error (is port ${this.port} already in use?)`, data: error });
         });
 
-        server.listen(this.port, () => {
+        // Hosted, only the signed-in front door may reach this server.
+        server.listen(this.port, process.env.COCKPIT_HOST || undefined, () => {
             console.log(`\n>>> COCKPIT: open http://localhost:${this.port} in your browser <<<\n`);
         });
     }
@@ -530,7 +675,8 @@ export class CockpitServer {
             : 30;
 
         // Phase 5: the owner's name - optional, '' when left blank.
-        const ownerName = typeof parsed.ownerName === 'string' ? parsed.ownerName.trim() : '';
+        // Hosted, the person signed in is the owner unless they say otherwise.
+        const ownerName = (typeof parsed.ownerName === 'string' ? parsed.ownerName.trim() : '') || (process.env.CLARUS_OWNER_NAME ?? '').trim();
 
         // Phase 10: the meeting link - a calendar pick or a pasted link
         // wins; otherwise fall back to the URL the bot was launched with.
@@ -538,6 +684,15 @@ export class CockpitServer {
         const briefUrl = typeof parsed.meetingUrl === 'string' ? parsed.meetingUrl.trim() : '';
         if (briefUrl && !briefUrl.includes('teams.')) {
             return { ok: false, status: 400, error: 'That does not look like a Teams meeting link.' };
+        }
+        // Hosted, a browser inside our server opens this: only Teams itself will do.
+        if (briefUrl && process.env.CLARUS_STRICT_LINKS) {
+            let ok = false;
+            try {
+                const u = new URL(briefUrl);
+                ok = u.protocol === 'https:' && ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'].includes(u.hostname);
+            } catch { /* not a link */ }
+            if (!ok) return { ok: false, status: 400, error: 'Paste the link from the Teams invite. It starts with https://teams.microsoft.com or https://teams.live.com.' };
         }
         const meetingUrl = briefUrl || this.meetingUrl;
         if (!meetingUrl) {
@@ -632,12 +787,18 @@ export class CockpitServer {
                         console.error('BRIEF-CHAT >>> calendar fetch failed:', error instanceof Error ? error.message : error);
                     }
                 }
+                // In an Orvaly call Clarus joins with Orvaly's own code, so any
+                // calendar meeting can be picked, Teams link or not.
+                const anyMeeting = process.env.CLARUS_PLATFORM === 'orvaly';
                 const meetingsMeta = this.chatMeetings.map((m, index) => ({
-                    index, subject: m.subject, start: m.start, durationMinutes: m.durationMinutes, hasTeamsLink: Boolean(m.joinUrl), account: m.account ?? null,
+                    index, subject: m.subject, start: m.start, durationMinutes: m.durationMinutes, hasTeamsLink: anyMeeting || Boolean(m.joinUrl), account: m.account ?? null,
                 }));
+                const ids = this.chatMeetings.map((m) => ({ id: m.id }));
+                // Only the model sees the descriptions, never the page.
+                const forModel = meetingsMeta.map((m) => ({ ...m, description: this.chatMeetings[m.index].description ?? '' }));
                 console.log(`BRIEF-CHAT >>> calendar ${calendarConnected ? 'connected' : 'not connected'}, ${meetingsMeta.length} meeting(s) in view (${meetingsMeta.filter((m) => m.hasTeamsLink).length} with a Teams link)`);
 
-                const result = await this.onBriefChat(this.chatHistory, meetingsMeta, calendarConnected);
+                const result = await this.onBriefChat(this.chatHistory, forModel, calendarConnected, ids);
                 if (!result) {
                     const reply = 'Sorry - I tripped over myself there. Say that again?';
                     this.chatHistory.push({ from: 'agent', text: reply });
@@ -750,63 +911,79 @@ export class CockpitServer {
                 res.writeHead(code, { 'content-type': 'application/json' });
                 res.end(JSON.stringify(payload));
             };
-            if (!this.briefed) {
-                answer(409, { ok: false, error: 'Brief the agent first.' });
-                return;
-            }
             try {
                 const parsed = JSON.parse(body) as { op?: unknown, id?: unknown, label?: unknown };
-                const label = typeof parsed.label === 'string' ? parsed.label.trim() : '';
-                if (!label) {
-                    answer(400, { ok: false, error: 'The condition needs some words.' });
-                    return;
-                }
-                if (parsed.op === 'edit') {
-                    const condition = this.conditions.find((c) => c.id === parsed.id);
-                    if (!condition) {
-                        answer(404, { ok: false, error: 'No such condition.' });
-                        return;
-                    }
-                    const before = condition.label;
-                    if (before === label) {
-                        answer(200, { ok: true }); // nothing changed - no event, no re-judge
-                        return;
-                    }
-                    const reopened = condition.status !== 'open'; // closed OR held (Phase 18)
-                    condition.label = label;
-                    if (reopened) {
-                        condition.status = 'open';
-                        condition.nudges = 0;
-                        delete condition.heldOn; delete condition.rationale; delete condition.rationaleEvidence; delete condition.rationaleAsked;
-                        delete condition.note;
-                        delete condition.why;
-                        delete condition.evidence;
-                    }
-                    console.log(`CONDITION EDITED >>> ${condition.id}: "${before}" → "${label}"${reopened ? ' (reopened)' : ''}`);
-                    this.onConditionsChanged({ kind: 'edited', id: condition.id, before, after: label, reopened });
-                    answer(200, { ok: true });
-                } else if (parsed.op === 'add') {
-                    if (this.conditions.length >= MAX_CONDITIONS) {
-                        answer(400, { ok: false, error: `The board is full - the agent tracks at most ${MAX_CONDITIONS} conditions.` });
-                        return;
-                    }
-                    // Next free cN id (ids are never reused within a meeting).
-                    const nextIndex = this.conditions.reduce((max, c) => {
-                        const n = /^c(\d+)$/.exec(c.id);
-                        return n ? Math.max(max, Number(n[1]) + 1) : max;
-                    }, this.conditions.length);
-                    const condition: Condition = { id: `c${nextIndex}`, label, status: 'open', nudges: 0 };
-                    this.conditions.push(condition);
-                    console.log(`CONDITION ADDED >>> ${condition.id}: "${label}"`);
-                    this.onConditionsChanged({ kind: 'added', id: condition.id, label });
-                    answer(200, { ok: true });
-                } else {
-                    answer(400, { ok: false, error: 'op must be "edit" or "add"' });
-                }
+                const result = this.changeCondition({
+                    op: parsed.op as ConditionOp['op'],
+                    id: typeof parsed.id === 'string' ? parsed.id : undefined,
+                    label: typeof parsed.label === 'string' ? parsed.label : undefined,
+                });
+                if (result.ok) answer(200, { ok: true });
+                else answer(result.status, { ok: false, error: result.error });
             } catch {
                 answer(400, { ok: false, error: 'body must be JSON' });
             }
         });
+    }
+
+    /**
+     * Change the board mid-call - the ONE place it happens, whether the owner
+     * used the cockpit (POST /conditions) or told Clarus in the call.
+     *   edit:   rewords a condition. Editing a CLOSED or held one reopens it
+     *           for re-evaluation with a fresh slate (note/why/evidence
+     *           cleared, nudge count reset so it doesn't flag NEEDS YOU).
+     *   add:    adds a condition, up to MAX_CONDITIONS.
+     *   remove: takes a condition off the board. Spliced IN PLACE - the
+     *           Nudger holds this same array. Its id is never reused.
+     * onConditionsChanged lets the bot audit-log it and re-judge at once.
+     */
+    public changeCondition(change: ConditionOp): { ok: true } | { ok: false, status: number, error: string } {
+        if (!this.briefed) return { ok: false, status: 409, error: 'Brief the agent first.' };
+        const label = (change.label ?? '').trim();
+        if (change.op === 'remove') {
+            const index = this.conditions.findIndex((c) => c.id === change.id);
+            if (index < 0) return { ok: false, status: 404, error: 'No such condition.' };
+            const [removed] = this.conditions.splice(index, 1);
+            console.log(`CONDITION REMOVED >>> ${removed.id}: "${removed.label}"`);
+            this.onConditionsChanged({ kind: 'removed', id: removed.id, label: removed.label, status: removed.status });
+            return { ok: true };
+        }
+        if (!label) return { ok: false, status: 400, error: 'The condition needs some words.' };
+        if (change.op === 'edit') {
+            const condition = this.conditions.find((c) => c.id === change.id);
+            if (!condition) return { ok: false, status: 404, error: 'No such condition.' };
+            const before = condition.label;
+            if (before === label) return { ok: true }; // nothing changed - no event, no re-judge
+            const reopened = condition.status !== 'open'; // closed OR held (Phase 18)
+            condition.label = label;
+            if (reopened) {
+                condition.status = 'open';
+                condition.nudges = 0;
+                delete condition.heldOn; delete condition.rationale; delete condition.rationaleEvidence; delete condition.rationaleAsked;
+                delete condition.note;
+                delete condition.why;
+                delete condition.evidence;
+            }
+            console.log(`CONDITION EDITED >>> ${condition.id}: "${before}" → "${label}"${reopened ? ' (reopened)' : ''}`);
+            this.onConditionsChanged({ kind: 'edited', id: condition.id, before, after: label, reopened });
+            return { ok: true };
+        }
+        if (change.op === 'add') {
+            if (this.conditions.length >= MAX_CONDITIONS) {
+                return { ok: false, status: 400, error: `The board is full - the agent tracks at most ${MAX_CONDITIONS} conditions.` };
+            }
+            // Next free cN id (ids are never reused within a meeting).
+            const nextIndex = this.conditions.reduce((max, c) => {
+                const n = /^c(\d+)$/.exec(c.id);
+                return n ? Math.max(max, Number(n[1]) + 1) : max;
+            }, this.conditions.length);
+            const condition: Condition = { id: `c${nextIndex}`, label, status: 'open', nudges: 0 };
+            this.conditions.push(condition);
+            console.log(`CONDITION ADDED >>> ${condition.id}: "${label}"`);
+            this.onConditionsChanged({ kind: 'added', id: condition.id, label });
+            return { ok: true };
+        }
+        return { ok: false, status: 400, error: 'op must be "edit", "add" or "remove"' };
     }
 
     /** Reads the page from disk on every request, so page edits show up on refresh without restarting the bot */
@@ -885,6 +1062,8 @@ export class CockpitServer {
         return {
             startedAt: this.startedAt,
             meetingStatus: this.meetingStatus,
+            codeProblem: this.codeProblem,
+            platform: process.env.CLARUS_PLATFORM === 'orvaly' ? 'orvaly' : 'teams',
             // Until briefed the agent has no conditions and won't join -
             // the page keeps showing the briefing screen while this is false.
             briefed: this.briefed,
