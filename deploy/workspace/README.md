@@ -1,10 +1,10 @@
-# A customer's own Clarus
+# Clarus online
 
-One of these runs per customer: its own web address, storage, people and keys. It joins their Teams and Orvaly calls: they choose which after signing in, and can switch on the board. It shares only the program with everyone else's.
+One site where anyone can sign up. Each account gets its own private Clarus: its own lock, storage, people and running copy, which joins their Teams and Orvaly calls. They choose which after signing up, and can switch on the board.
 
 ## Who can see what
 
-| | The customer and people they invite | Calvin / FirstChants | Other customers |
+| | An account and the people it invites | Calvin / FirstChants | Other customers |
 |---|---|---|---|
 | Meetings, decisions, transcripts | Yes | No | No |
 | Names and emails of people with a sign-in | Yes | Yes, they are in `vault.json` | No |
@@ -31,10 +31,14 @@ After each call Clarus keeps a few facts about the business and suggests decisio
 | Variable | |
 |---|---|
 | `PUBLIC_URL` | The https address, https, no trailing slash |
-| `SETUP_CODE` | 20+ random characters. Works once. Send the customer `PUBLIC_URL/w/setup#CODE` |
-| `ANTHROPIC_API_KEY` | A key made only for this customer, with a monthly limit. Optional if they bring their own |
+| `SIGNUPS` | `closed` stops new accounts (invitations still work) |
+| `MAX_ACCOUNTS`, `MAX_OPEN` | How many accounts, and how many open at once (200 and 12) |
+| `FREE_CALLS` | Calls each account gets on the shared AI key (5) |
+| `ANTHROPIC_API_KEY` | The shared key for free calls. Set a monthly limit on it at Anthropic |
 
-Mount a volume at `/data`. Allow 2 GB of memory: the Teams browser needs it. Run one copy only, never two.
+Mount a volume at `/data`. Allow 2 GB of memory: the Teams browser needs it.
+
+All accounts' copies run as the same system user in one container, so a fault in the Teams browser could in principle reach another account's open data. Before opening sign-ups widely, give each copy its own user or container. Run one copy only, never two.
 
 Updating restarts it: check no call is running first (the log says "finished" after each). Everyone has to sign in again.
 

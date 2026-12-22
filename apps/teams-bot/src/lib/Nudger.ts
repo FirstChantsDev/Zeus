@@ -871,8 +871,8 @@ export class Nudger {
             if (!response.ok) {
                 const errorBody = await response.text().catch(() => '(no body)');
                 this.logger.error({ message: `Anthropic API error ${response.status} (brief chat)`, data: errorBody });
-                if (/credit balance/i.test(errorBody)) return { reply: 'I have run out of AI credit, so I cannot think right now. Top up the Anthropic account and I will carry on by myself.', proposeMeeting: null, showList: false, proposeConditions: null, brief: null };
-                if (response.status === 401) return { reply: 'My AI key is not being accepted. Check it in Settings.', proposeMeeting: null, showList: false, proposeConditions: null, brief: null };
+                if (/credit balance/i.test(errorBody)) return { reply: process.env.CLARUS_SHARED_KEY ? 'I cannot think right now, and it is our side, not yours. Try again in a little while.' : 'I have run out of AI credit, so I cannot think right now. Top up the Anthropic account and I will carry on by myself.', proposeMeeting: null, showList: false, proposeConditions: null, brief: null };
+                if (response.status === 401) return { reply: process.env.CLARUS_SHARED_KEY ? 'I cannot think right now, and it is our side, not yours. Try again in a little while.' : 'My AI key is not being accepted. Check it in Settings.', proposeMeeting: null, showList: false, proposeConditions: null, brief: null };
                 return null;
             }
             const data = await response.json() as { content?: Array<{ type: string, text?: string }> };

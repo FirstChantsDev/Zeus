@@ -1,5 +1,5 @@
 /**
- * Runs Clarus itself for one customer, out of reach of the internet, working
+ * Runs Clarus itself for one account, out of reach of the internet, working
  * only in the memory-only folder. What it prints can contain what people said,
  * so nothing it prints is passed on: known lines become a fixed phrase, and
  * everything else is dropped.
@@ -48,8 +48,9 @@ export class Clarus {
     busy = false;
 
     constructor(private readonly o: {
-        vault: Vault, memory: string, port: number, tokenFile: string, tool: () => Tool | null, aiKey: () => string | undefined, say: (line: string) => void,
+        vault: Vault, memory: string, port: number, tokenFile: string, tool: () => Tool | null, aiKey: () => string | undefined, say: (line: string) => void, onMeeting: () => void,
     }) {}
+    get port() { return this.o.port; }
 
     /** Whoever signed in is who Clarus works for, unless it is already in someone's meeting. */
     belongTo(firstName: string) {
@@ -77,6 +78,7 @@ export class Clarus {
             ORVALY_TOKEN_FILE: this.o.tokenFile, ZEUS_CAL_TOKEN_FILE: path.join(this.o.memory, 'secrets', 'calendar.json'),
             CLARUS_OWNER_NAME: this.owner,
             CLARUS_GREETING_NOTE: "I'm an AI agent: I follow what's said to track decisions, and keep short quotes as proof.",
+            ...(this.o.aiKey() ? {} : { CLARUS_SHARED_KEY: '1' }),
             ANTHROPIC_API_KEY: this.o.aiKey() || process.env.ANTHROPIC_API_KEY || '',
             // Practice calls only.
             ...(process.env.ORVALY_MCP_URL ? { ORVALY_MCP_URL: process.env.ORVALY_MCP_URL } : {}),
@@ -126,7 +128,9 @@ export class Clarus {
         if (!this.child) { this.busy = false; return; }
         try {
             const s = await (await fetch(`http://127.0.0.1:${this.o.port}/state`, { signal: AbortSignal.timeout(3000) })).json() as { briefed?: boolean };
-            this.busy = s.briefed === true;
+            const now = s.briefed === true;
+            if (now && !this.busy) this.o.onMeeting();
+            this.busy = now;
         } catch { /* starting up, or finishing: leave it as it was */ }
     }
 }

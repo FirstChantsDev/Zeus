@@ -1,7 +1,7 @@
 /**
- * The lock on one customer's Clarus.
+ * The lock on one account's Clarus.
  *
- * Everything a customer's Clarus knows (meetings, ledger, sign-ins, settings)
+ * Everything an account's Clarus knows (meetings, ledger, sign-ins, settings)
  * is kept on disk as ONE encrypted file. The key to it is random, and is itself
  * locked with each person's password. The host has neither, so whoever runs
  * the server cannot read the meetings from its disk, its backups or its logs.
@@ -58,10 +58,12 @@ const sameText = (a: string, b: string) => crypto.timingSafeEqual(Buffer.from(ha
 /** Only these leave memory. Logs and scratch files are dropped with the folder. */
 const KEPT = ['records', 'ledger', 'secrets'];
 
+/** As slow as a real try, for an email nobody has: the wait must not give that away. */
+export const pretendToCheck = async (password: string) => { await derive(password, crypto.randomBytes(16)).catch(() => null); };
+
 export class Vault {
     private readonly vaultFile: string;
     private readonly dataFile: string;
-    private readonly usedCodes: string;
     private key: Buffer | null = null;
     private savedPrint = '';
 
@@ -70,7 +72,6 @@ export class Vault {
         fs.mkdirSync(disk, { recursive: true, mode: 0o700 });
         this.vaultFile = path.join(disk, 'vault.json');
         this.dataFile = path.join(disk, 'data.locked');
-        this.usedCodes = path.join(disk, 'used-setup-codes.json');
         this.wipeMemory(); // anything left by a crash
     }
 
@@ -89,13 +90,8 @@ export class Vault {
         try { return open(await derive(secret, Buffer.from(lock.salt, B64)), lock, bound); } catch { return null; }
     }
 
-    /** A setup code works once, ever - even after everything is deleted. */
-    setupCodeUsed(code: string) {
-        try { return (JSON.parse(fs.readFileSync(this.usedCodes, 'utf8')) as string[]).includes(hash(code)); } catch { return false; }
-    }
-
-    /** The customer's first person. Returns the recovery code, which is shown once and never stored. */
-    async create(who: { name: string, email: string, password: string }, setupCode: string): Promise<{ person: Person, recovery: string }> {
+    /** The account's first person. Returns the recovery code, which is shown once and never stored. */
+    async create(who: { name: string, email: string, password: string }): Promise<{ person: Person, recovery: string }> {
         if (this.exists()) throw new Error('already set up');
         const id = crypto.randomUUID();
         const key = crypto.randomBytes(32);
@@ -103,10 +99,6 @@ export class Vault {
         const personId = crypto.randomUUID();
         const person: Person = { id: personId, name: who.name, email: who.email.toLowerCase(), addedAt: new Date().toISOString(), lock: await this.lockFor(who.password, key, `${id}:person:${personId}`) };
         const recoveryLock = await this.lockFor(recovery, key, `${id}:recovery`);
-        if (this.exists()) throw new Error('already set up'); // two people racing for the one code
-        let used: string[] = [];
-        try { used = JSON.parse(fs.readFileSync(this.usedCodes, 'utf8')); } catch { /* first one */ }
-        writeSafely(this.usedCodes, JSON.stringify([...used, hash(setupCode)]));
         this.write({ v: 1, id, createdAt: new Date().toISOString(), people: [person], invites: [], recovery: recoveryLock });
         this.key = key;
         this.openMemory();
