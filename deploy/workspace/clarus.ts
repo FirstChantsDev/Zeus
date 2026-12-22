@@ -71,7 +71,7 @@ export class Clarus {
             PATH: process.env.PATH, HOME: work, NODE_ENV: 'production', TZ: process.env.TZ || 'Europe/London',
             ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, USERPROFILE: work, TEMP: work, TMP: work, PROGRAMFILES: process.env.PROGRAMFILES, 'PROGRAMFILES(X86)': process.env['PROGRAMFILES(X86)'], LOCALAPPDATA: process.env.LOCALAPPDATA } : {}),
             // Teams has no way in for an agent but the web page, so that one needs a browser.
-            ...(tool === 'teams' ? { DISPLAY: process.env.DISPLAY, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH, ZEUS_BROWSER_CHANNEL: process.env.ZEUS_BROWSER_CHANNEL } : {}),
+            ...(tool === 'teams' ? { DISPLAY: process.env.DISPLAY, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH, ZEUS_BROWSER_CHANNEL: process.env.ZEUS_BROWSER_CHANNEL, CLARUS_BROWSER_SANDBOX: process.env.CLARUS_BROWSER_SANDBOX } : {}),
             CLARUS_STRICT_LINKS: '1',
             CLARUS_PLATFORM: tool, CLARUS_COCKPIT_PORT: String(this.o.port), COCKPIT_HOST: '127.0.0.1',
             ZEUS_RECORDS_DIR: path.join(this.o.memory, 'records'), LEDGER_DIR: path.join(this.o.memory, 'ledger'),

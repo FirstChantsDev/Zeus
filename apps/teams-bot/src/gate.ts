@@ -1499,6 +1499,9 @@ const main = async () => {
     browser = await chromium.launch({
         headless: false,   // hard requirement: always visible (the container provides a virtual screen)
         channel: browserChannel,
+        // Hosted, several accounts share one server: the browser's own sandbox keeps a
+        // bad web page shut inside it. Switched on only where the server allows it.
+        chromiumSandbox: process.env.CLARUS_BROWSER_SANDBOX === '1',
         args: [
             '--use-fake-ui-for-media-stream',     // auto-accept any mic/camera permission popup
             '--use-fake-device-for-media-stream', // hand Teams a fake mic/camera instead of real hardware

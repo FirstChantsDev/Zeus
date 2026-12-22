@@ -23,11 +23,16 @@ if (process.platform === 'linux') void (async () => {
     const mb = (p) => { const s = fs.statfsSync(p); return Math.round((s.bavail * s.bsize) / 1048576); };
     console.log(`[check] storage ${can(() => { fs.writeFileSync('/data/vault/.check', ''); fs.rmSync('/data/vault/.check'); })}, memory folder ${mb('/dev/shm')} MB free, running as ${process.getuid() === 0 ? 'ROOT (wrong)' : 'an ordinary user'}, in ${process.env.RAILWAY_REPLICA_REGION || 'an unknown region'}`);
     await new Promise((r) => setTimeout(r, 1500));
+    const fault = (e) => String(e.message).split('\n').filter((l) => /\[err\]|rror|closed/.test(l)).slice(0, 6).join(' | ').slice(0, 900);
+    const tryBrowser = async (sandbox) => { const b = await require('playwright').chromium.launch({ headless: false, chromiumSandbox: sandbox }); await b.close(); };
     try {
-        const b = await require('playwright').chromium.launch({ headless: false });
-        await b.close();
-        console.log('[check] Teams browser ok');
-    } catch (e) { console.log(`[check] Teams browser NOT WORKING: ${String(e.message).split('\n').filter((l) => /\[err\]|rror|closed/.test(l)).slice(0, 6).join(' | ').slice(0, 900)}`); }
+        await tryBrowser(true);
+        process.env.CLARUS_BROWSER_SANDBOX = '1'; // every Teams browser from now on runs sandboxed
+        console.log('[check] Teams browser ok, sandboxed');
+    } catch (first) {
+        try { await tryBrowser(false); console.log(`[check] Teams browser ok, NOT sandboxed: ${fault(first) || 'this server does not allow it'}`); }
+        catch (e) { console.log(`[check] Teams browser NOT WORKING: ${fault(e)}`); }
+    }
 })();
 require('tsx/cjs');
 require('./server.ts');
