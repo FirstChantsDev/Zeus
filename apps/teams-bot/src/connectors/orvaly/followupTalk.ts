@@ -14,7 +14,7 @@ export const asksForFollowUps = (text: string) =>
 
 /** The owner closing the meeting: the moment to offer follow-ups. */
 export const wrapsUp = (text: string) =>
-    /\b(let'?s (?:wrap(?: it)? up|call it|finish|end (?:it|there|here))|wrap(?:ping)? up|that'?s (?:everything|all(?: for today)?|it for today)|we'?re (?:done|finished)(?: here| for today)?|anything else before we (?:go|finish|end)|thanks,? everyone)\b/i.test(text);
+    /\b(let'?s (?:wrap(?: it)? up|call it|finish|end (?:it|there|here))|wrap(?:ping)? up|that'?s (?:everything|all(?: for today)?|it for today)|we'?re (?:done|finished)(?: here| for today)?|anything else (?:before we (?:go|finish|end)|you (?:wanna|want to) (?:ask|cover|discuss|add|go through))|i think,? (?:i think )?that'?s it(?=\W*(?:to be honest|for (?:me|now|today)|from (?:me|my side)|really|um|$))|that'?s it from (?:me|my side)|thanks,? everyone)\b/i.test(text);
 
 /** The talk has turned to dates: "next week?", "is Wednesday good?", "the 30th", "how's your diary". */
 export const talksOfDates = (text: string) =>
@@ -113,4 +113,19 @@ export const readYesNo = (text: string): 'yes' | 'no' | null => {
     if (/^(no|nope|nah|not now|don't|do not|leave it|skip it|ignore that)\b/.test(t)) return 'no';
     if (/^(yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|track it|track that|add it|add that|that's right|sounds good)\b/.test(t)) return 'yes';
     return null;
+};
+
+export type Heard = { speaker: string, text: string, heardAt?: number };
+/**
+ * Is this the owner answering CLARUS, or just nodding along? "Exactly." to
+ * someone else closed a decision, and a passing "Yeah." a minute and a half
+ * later put something on the list (30 Dec). A bare yes counts only when nobody
+ * else has spoken since Clarus asked, within half a minute. Otherwise they
+ * say Clarus's name.
+ */
+export const answersClarus = (text: string, askedAt: number, since: Heard[], owner: string, now = Date.now()): boolean => {
+    const first = (n: string) => n.trim().split(/\s+/)[0].toLowerCase();
+    if (/\b(?:clarus|clarice|claris|klaus|clara)\b/i.test(text)) return true;
+    if (now - askedAt > 30_000) return false;
+    return !since.some((l) => (l.heardAt ?? 0) > askedAt && first(l.speaker) !== first(owner));
 };

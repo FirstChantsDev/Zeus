@@ -127,6 +127,24 @@ export const saysToClarus = (text: string, callName = 'clarus') => {
         || new RegExp(`,\\s*${name}\\s*[?.!]?\\s*$`, 'i').test(text.trim());
 };
 
+/** Orvaly writes names it is unsure of as "Claris [sounds like Clarus]". */
+export const heardNames = (text: string) => text.replace(/\b[\p{L}'-]+ \[sounds like ([^\]]{1,40})\]/gu, '$1');
+
+/**
+ * Words FOR Clarus, not about it. On 30 Dec "Clarus always knows what the
+ * transcript is" and "they can just send Clarus into those calls" each set off
+ * a recap nobody wanted. The name has to open the sentence and be followed by
+ * something asked, or close a sentence that asks something.
+ */
+const ABOUT_IT = /^\s+(?:is|isn'?t|was|has|had|will|would|should|could|might|may|always|never|also|really|just|kind|sort|knows?|works?|needs?|wants?|fits?|joins?|joined|joining|being|and|or|as|in|into|to|for|on|with|from|that|which|who|can(?! (?:you|we|i)\b)|does(?!n'?t)|did(?! (?:you|we)\b)|'s|\u2019s)\b/i;
+export const askedOfClarus = (text: string, callName = 'clarus') => {
+    const name = callName.toLowerCase() === 'clarus' ? `(?:clarus|${MISHEARD_CLARUS})` : callName;
+    const opens = new RegExp(`(?:^|[.!?]\\s*)\\W*(?:(?:hey|hi|ok|okay|so|and|right|yes|yeah|no|actually|um+|uh+|please|thanks|now)[,.]?\\s+){0,3}${name}\\b`, 'ig');
+    for (const m of text.trim().matchAll(opens)) if (!ABOUT_IT.test(text.trim().slice(m.index! + m[0].length))) return true;
+    const last = text.trim().split(/(?<=[.!?])\s+/).pop() ?? '';
+    return new RegExp(`\\b${name}\\s*[?.!]*$`, 'i').test(last) && (A_REQUEST.test(last) || /^\W*(?:yes|yeah|yep|no|nope|ok(?:ay)?|sure|correct|stop|recap)\b/i.test(last) || new RegExp(`,\\s*${name}\\s*[?.!]*$`, 'i').test(last));
+};
+
 /** The question with the name in front taken off, for the ledger's word match. */
 export const ledgerQuestion = (text: string, callName = 'clarus') =>
     text.replace(new RegExp(`^[\\s\\S]*\\b(?:${callName}|${MISHEARD_CLARUS})\\b[\\s,.!?]*`, 'i'), '').trim() || text.trim();

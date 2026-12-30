@@ -58,6 +58,8 @@ export type TranscriptRecord = {
     fromAgent?: boolean;
     /** The owner answering Clarus's own question ("yes, track it"): agrees to no outcome. */
     toClarus?: boolean;
+    /** When it reached Clarus (ms): what came after a question, and what came before it. */
+    heardAt?: number;
 };
 
 /** The owner's typed brief, exactly as submitted from the briefing screen */
@@ -219,7 +221,7 @@ export class CockpitServer {
 
     /** Records a finished caption line. Returns the record so the caller can flag it as a hit later. */
     public addTranscriptLine(line: { speaker: string, text: string, ts: string, fromAgent?: boolean }): TranscriptRecord {
-        const record: TranscriptRecord = { ...line, hit: false };
+        const record: TranscriptRecord = { ...line, hit: false, heardAt: Date.now() };
         this.transcript.push(record);
         if (this.transcript.length > CockpitServer.MAX_TRANSCRIPT_LINES) {
             this.transcript.shift();

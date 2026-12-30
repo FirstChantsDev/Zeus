@@ -1,5 +1,5 @@
 import { Logger } from './Logger';
-import { aboutNextMeeting, wrapsUp, talksOfDates } from '../connectors/orvaly/followupTalk';
+import { aboutNextMeeting, answersClarus, readYesNo, wrapsUp } from '../connectors/orvaly/followupTalk';
 import { Condition, MAX_CONDITIONS } from '../conditions';
 import { MeetingAction } from './MeetingRecord';
 import { reallySaid, sameThing } from './BusinessMemory';
@@ -76,14 +76,28 @@ export class Nudger {
      * Minimum quiet time between nudges, so the agent never spams the room.
      * Was 45s: on the live Orvaly call (7 Dec) that let Clarus post about one
      * nudge every 45 seconds - the founder's own eval agent counted them, and
-     * it was the main criticism of the demo.
+     * it was the main criticism of the demo. 90s was still too often: on
+     * 30 Dec it asked 12 things in 46 minutes, one of them four times, and both
+     * people said so. Now: a handful of posts in a whole call, well apart.
      */
-    private static readonly NUDGE_COOLDOWN_MS = 90_000;
-    /** The SAME condition is not raised again within this long (7 Dec: one item was asked about 8 times). */
-    private static readonly REPEAT_GAP_MS = 4 * 60_000;
+    private static readonly NUDGE_COOLDOWN_MS = 6 * 60_000;
+    /** Nothing unasked at the start: people are still saying hello and setting the scene. */
+    private static readonly SETTLE_MS = 10 * 60_000;
+    /** The same decision is raised at most this often in a call, however it is worded. */
+    private static readonly MOST_PER_ITEM = 1;
+    /** Things Clarus has put to the room without being asked, of any kind. */
+    private asked = 0;
+    /** The one message at the end listing what is still open. After it, silence. */
+    private closingSaid = false;
+    /** Two in a half-hour call, four in an hour, never more than five. The closing message is extra. */
+    private mostAsks(time: TimeState) { return Math.min(5, Math.max(2, Math.floor(time.scheduledMinutes / 15))); }
+    private elapsedMs(time: TimeState) { return time.remainingMinutes === null ? 0 : (time.scheduledMinutes - time.remainingMinutes) * 60_000; }
+    private maySpeak(time: TimeState) {
+        const settle = Math.min(Nudger.SETTLE_MS, time.scheduledMinutes * 60_000 / 5);
+        return !this.closingSaid && this.asked < this.mostAsks(time) && this.elapsedMs(time) >= settle;
+    }
     /** In the last minutes of the meeting a parked item may be raised, and repeats come sooner. */
     private static readonly FINAL_MINUTES = 5;
-    private static readonly FINAL_REPEAT_GAP_MS = 2 * 60_000;
     /** A "come back to that" only parks the item the agent raised this recently. */
     private static readonly PARK_WINDOW_MS = 3 * 60_000;
     /** Out of API credit: stop asking for a while instead of failing several times a second. */
@@ -147,22 +161,26 @@ export class Nudger {
     }
 
     /** Whether the agent may raise this condition now - spacing and parking, whatever the model suggests. */
-    private mayNudge(condition: Condition, time: TimeState, recent: string[] = []): boolean {
-        const finalMinutes = time.remainingMinutes !== null && time.remainingMinutes <= Nudger.FINAL_MINUTES;
-        // The next meeting's date is settled at the END of a call. On 21 Dec it
-        // was raised five times; four landed mid-work and were ignored. So: once
-        // if the talk turns to dates, and once as people wrap up - never else.
-        if (aboutNextMeeting(condition.label)) {
-            const moment = finalMinutes || recent.some((t) => wrapsUp(t)) ? 'end' : recent.some((t) => talksOfDates(t)) ? 'topic' : null;
-            if (!moment || condition.askedAt?.includes(moment)) return false;
-            condition.askedAt = [...(condition.askedAt ?? []), moment];
-            return true;
-        }
-        if (condition.parked && !finalMinutes) return false;
-        // The gap grows each time the same item is raised (4, 8, 12 minutes...):
-        // say it once or twice, then leave the room be until the end.
-        const gap = finalMinutes ? Nudger.FINAL_REPEAT_GAP_MS : Nudger.REPEAT_GAP_MS * Math.max(1, condition.nudges);
-        return !condition.lastNudgedAt || Date.now() - condition.lastNudgedAt >= gap;
+    private mayNudge(condition: Condition, time: TimeState): boolean {
+        // The next meeting is left to the closing message: it is settled as people
+        // leave, and asking sooner was ignored every time (21 and 30 Dec).
+        if (aboutNextMeeting(condition.label) || condition.parked) return false;
+        return this.maySpeak(time) && condition.nudges < Nudger.MOST_PER_ITEM;
+    }
+
+    /** As people wrap up: ONE message with everything still open, instead of one each. */
+    private closing(time: TimeState, recent: string[]): NudgeDecision | null {
+        if (this.closingSaid || time.remainingMinutes === null) return null;
+        const late = time.remainingMinutes <= Nudger.FINAL_MINUTES;
+        const leaving = this.elapsedMs(time) >= time.scheduledMinutes * 60_000 * 0.4 && recent.some((t) => wrapsUp(t));
+        const open = this.conditions.filter((c) => c.status !== 'closed');
+        if (!(late || leaving) || !open.length) return null;
+        this.closingSaid = true;
+        this.lastNudgeAt = Date.now();
+        const next = open.find((c) => aboutNextMeeting(c.label)), rest = open.filter((c) => c !== next);
+        for (const c of open) { c.nudges++; c.lastNudgedAt = this.lastNudgeAt; }
+        const said = [rest.length ? `Before you go, still open: ${rest.map((c) => c.label).join('; ')}.` : 'Before you go:', next ? 'When do you want to meet next?' : ''].filter(Boolean).join(' ');
+        return { text: `[CLARUS] ${said}`, conditionId: (rest[0] ?? next)!.id };
     }
 
     /**
@@ -176,7 +194,7 @@ export class Nudger {
      * Never throws - a failed API call just means no decision this line.
      */
     public async decide(args: {
-        transcript: Array<{ speaker: string, text: string, ts?: string }>,
+        transcript: Array<{ speaker: string, text: string, ts?: string, heardAt?: number }>,
         time: TimeState,
     }): Promise<LineDecision> {
         const quiet: LineDecision = { nudge: null, resolvedIds: [], revisedIds: [], reopenedIds: [], heldIds: [], releasedIds: [], rationaleIds: [], reasonAsk: null, mention: null, spotted: null };
@@ -304,7 +322,7 @@ export class Nudger {
                     // prompted the question, before any yes (21 Dec).
                     const asked = condition.askedToConfirm;
                     if (judged.status === 'closed' && asked && this.ownerName && Date.now() - asked.at < 5 * 60_000
-                        && !args.transcript.some((l) => l.ts && Date.parse(l.ts) >= asked.at && l.speaker.trim().split(/\s+/)[0].toLowerCase() === this.ownerName.split(/\s+/)[0].toLowerCase())) {
+                        && !this.ownerAnswered(asked, condition.label, args.transcript)) {
                         continue;
                     }
                     refresh(condition, judged);
@@ -366,25 +384,26 @@ export class Nudger {
 
             // 2. Maybe nudge - but respect the cooldown, and never nudge a
             //    condition that just closed above.
-            let nudge: NudgeDecision | null = null;
-            if (decision.nudge) {
+            let nudge: NudgeDecision | null = this.closing(args.time, args.transcript.slice(-20).map((l) => l.text));
+            const isClosing = Boolean(nudge);
+            if (decision.nudge && !nudge) {
                 const condition = this.conditions.find((c) => c.id === decision.nudge!.conditionId && c.status !== 'closed');
                 const quietLongEnough = Date.now() - this.lastNudgeAt >= Nudger.NUDGE_COOLDOWN_MS;
-                // "Shall I mark that as decided?" is a one-off question about something
-                // that just happened, so it skips the spacing between nudges - but
-                // the same item is asked at most once every five minutes.
+                // "Shall I mark that as decided?" is about something that just
+                // happened, so it may come sooner - but it counts like any other.
                 const confirms = condition?.status === 'open' ? decision.nudge.confirms : undefined;
-                const askedLately = Boolean(condition?.askedToConfirm) && Date.now() - condition!.askedToConfirm!.at < 5 * 60_000;
-                if (condition && (confirms ? !askedLately : quietLongEnough && this.mayNudge(condition, args.time, args.transcript.slice(-8).map((l) => l.text)))) {
+                const soonEnough = confirms ? Date.now() - this.lastNudgeAt >= 2 * 60_000 && !condition?.askedToConfirm : quietLongEnough;
+                if (condition && soonEnough && this.mayNudge(condition, args.time)) {
                     if (confirms) condition.askedToConfirm = { outcome: confirms, question: decision.nudge.message, at: Date.now() };
                     condition.nudges++;
+                    this.asked++;
                     this.lastNudgeAt = Date.now();
                     condition.lastNudgedAt = this.lastNudgeAt;
                     this.lastNudged = { id: condition.id, at: this.lastNudgeAt };
                     const message = decision.nudge.message.startsWith('[CLARUS]')
                         ? decision.nudge.message
                         : `[CLARUS] ${decision.nudge.message}`;
-                    nudge = { text: message, conditionId: condition.id };
+                    nudge = { text: confirms ? `${message} Say "yes Clarus" if so.` : message, conditionId: condition.id };
                 }
             }
 
@@ -393,10 +412,13 @@ export class Nudger {
             //     condition. It is a one-off question, not a nudge: it skips
             //     the cooldown, and takes the place of a nudge on this turn.
             let reasonAsk: NudgeDecision | null = null;
-            if (decision.reasonAsk) {
+            // Only when the owner asked for reasons in the brief: otherwise it is one more question.
+            const mayAskWhy = !isClosing && !this.closingSaid && this.reasonsRequired;
+            if (decision.reasonAsk && mayAskWhy) {
                 const condition = this.conditions.find((c) => c.id === decision.reasonAsk!.conditionId);
                 if (condition && condition.status === 'closed' && !condition.rationale && !condition.rationaleAsked) {
                     condition.rationaleAsked = true;
+                    if (!nudge) this.asked++; // it takes the place of a nudge otherwise
                     this.lastNudgeAt = Date.now();
                     const message = decision.reasonAsk.message.startsWith('[CLARUS]')
                         ? decision.reasonAsk.message
@@ -418,10 +440,11 @@ export class Nudger {
             let spotted: LineDecision['spotted'] = null;
             const s = decision.spotted;
             const waiting = this.conditions.some((c) => c.status === 'open' && c.askedToConfirm && Date.now() - c.askedToConfirm.at < 2 * 60_000);
-            if (s && this.mayOffer() && !nudge && !reasonAsk && !waiting && reallySaid(s.quote, s.speaker, args.transcript)
+            if (s && this.mayOffer(args.time) && !nudge && !reasonAsk && !waiting && reallySaid(s.quote, s.speaker, args.transcript)
                 && ![...this.conditions.map((c) => c.label), ...this.offered].some((l) => sameThing(l, s.label))) {
                 this.offered.push(s.label);
                 this.lastOfferAt = this.lastNudgeAt = Date.now();
+                this.asked++;
                 spotted = s;
             }
             return { nudge, resolvedIds, revisedIds, reopenedIds, heldIds, releasedIds, rationaleIds, reasonAsk, mention, spotted };
@@ -431,8 +454,20 @@ export class Nudger {
         }
     }
 
-    private mayOffer(): boolean {
-        return this.spotting && Boolean(this.ownerName) && this.offered.length < 3 && this.conditions.length < MAX_CONDITIONS && Date.now() - this.lastOfferAt >= Nudger.OFFER_GAP_MS;
+    /** The owner said yes to CLARUS, or stated the outcome themselves, since it asked. */
+    private ownerAnswered(asked: { at: number, outcome: string }, label: string, transcript: Array<{ speaker: string, text: string, heardAt?: number }>): boolean {
+        const first = (n: string) => n.trim().split(/\s+/)[0].toLowerCase();
+        const after = transcript.filter((l) => (l.heardAt ?? 0) >= asked.at);
+        return after.some((l, i) => {
+            if (first(l.speaker) !== first(this.ownerName)) return false;
+            if (readYesNo(l.text) || l.text.trim().split(/\s+/).length < 6) return answersClarus(l.text, asked.at, after.slice(0, i), this.ownerName, l.heardAt);
+            const about = new Set((`${label} ${asked.outcome}`.toLowerCase().match(/[a-z]{4,}/g) ?? []));
+            return (l.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => about.has(w)).length >= 2;
+        });
+    }
+
+    private mayOffer(time: TimeState): boolean {
+        return this.maySpeak(time) && Date.now() - this.lastNudgeAt >= Nudger.NUDGE_COOLDOWN_MS && this.spotting && Boolean(this.ownerName) && this.offered.length < 1 && this.conditions.length < MAX_CONDITIONS && Date.now() - this.lastOfferAt >= Nudger.OFFER_GAP_MS;
     }
 
     /** The instructions sent with every call, rebuilt so they always show live condition and time state */
@@ -491,6 +526,11 @@ export class Nudger {
                 'what someone else might do ("it would be great if the homepage had...", "maybe you could", "I would',
                 'love to see"): that is an idea on the table, still "open" - see 2b. Everyone else is judged by the standard',
                 'above.',
+                'NAMING THE TOPIC IS NOT NAMING THE OUTCOME, for the owner too. Catching up on what they have',
+                'been doing ("the main thing was the improvements to the ledger", "that has been my focus")',
+                'tells the room news; it decides nothing. Test before closing: write the outcome as',
+                '"<subject>: <the actual answer>". If the answer only repeats the condition\'s own words, or',
+                'someone would still have to ask "yes, but WHAT exactly?", it is "open".',
             ] : []),
             '',
             'EVERY PART COUNTS. If a condition asks for more than one thing ("the roadmap items AND their',
@@ -499,6 +539,18 @@ export class Nudger {
             'their word settles only the part they spoke about. While a part is missing it stays "open",',
             'and reason says what is settled and what is left, e.g. "Slack agreed, timeline still open".',
             'Your nudge then asks only for the missing part. If the owner says to close it anyway, close it.',
+            '',
+            'IT HAS TO ANSWER THE QUESTION. A condition asks for something: WHICH, WHAT, WHETHER, WHEN, WHO.',
+            'It is closed only when that very answer was said for THIS meeting. Saying what someone is',
+            'working on, what already exists, what they hope for, or that the topic matters is not an answer.',
+            '"I have been focusing on the ledger improvements" does not settle "What we change in the ledger".',
+            'A yes that is part of chatting ("yeah", "exactly", "literally", "for sure", "100%") agrees with the',
+            'person speaking, not with a condition. NO IS AN ANSWER: when the people it concerns turn something',
+            'down ("it would clash with ours", "I would not want to do a pilot with you either"), "whether we do',
+            'X" is "closed", with "no" and the reason as the outcome - not "held" and not "open".',
+            'KEEP COMPANIES APART. People talk about other customers, projects and past jobs. What is true of',
+            'them (their worries, blockers, dates) never holds, blocks or settles a condition about the people',
+            'in this meeting.',
             '',
             '1. JUDGE every OPEN condition:',
             '   - status: "closed" if it meets the decision standard above (the agreement may unfold across',
@@ -545,30 +597,27 @@ export class Nudger {
             '   NEVER invent, infer or guess a rationale. If nobody stated one, use "rationale": "" and',
             '   "rationaleEvidence": null.',
             '',
-            '1e. ASK FOR THE REASON. Look at the CLOSED conditions marked "NO reason on record, not yet',
-            '   asked". ' + (this.reasonsRequired
-                ? 'Your owner requires a reason for EVERY decision: if any such condition exists and'
-                // "a date" alone made Clarus ask "what's the reason for meeting on
-                // Thursday?" in the 6 Dec Monday rehearsal - booking the next call
-                // and its agenda are logistics, not decisions that need a why.
-                : 'If one of them is CONSEQUENTIAL (it sets a deadline or launch date, money, scope, an owner or an approval - NOT meeting logistics such as when the next call is or what it will cover) and'),
-            '   nobody has stated the reason in the conversation, set reasonAsk to ONE short, friendly',
-            '   question for the room, e.g. "[CLARUS] For the log, what\'s the reason for going on the 14th?"',
-            '   Ask about one condition at most. Never suggest a reason yourself. Otherwise reasonAsk is null.',
+            ...(this.reasonsRequired ? [
+                '1e. ASK FOR THE REASON. Look at the CLOSED conditions marked "NO reason on record, not yet',
+                '   asked". Your owner requires a reason for EVERY decision: if any such condition exists and',
+                '   nobody has stated the reason in the conversation, set reasonAsk to ONE short, friendly',
+                '   question for the room, e.g. "[CLARUS] For the log, what\'s the reason for going on the 14th?"',
+                '   Ask about one condition at most. Never suggest a reason yourself. Otherwise reasonAsk is null.',
+            ] : ['1e. reasonAsk is always null in this meeting.']),
             '',
-            '2. NUDGE: should you post one short chat message pushing the room toward the most important',
-            '   OPEN or HELD condition? Nudge when the conversation is drifting past or away from it.',
+            '2. NUDGE: usually null. People find an agent that keeps asking tiring, and stop reading it. You',
+            '   get a few posts in a whole call, so spend one only when it is clearly worth stopping the room:',
+            '   they were settling an OPEN or HELD condition and moved on without an answer. Never to ask which',
+            '   topic comes next, to recap, to fill a silence, or because time has passed. Never while anyone is',
+            '   still telling a story, explaining or sharing a screen. If you would ask the same thing as one of',
+            '   your earlier nudges in other words, stay quiet.',
             '   For a HELD condition the nudge asks whether the attached condition is now met, e.g.',
             '   "Quick check: is the DPA wording accepted, or is it still a blocker?" Never suggest the',
             '   answer and never imply the decision is made - the room confirms, you only ask.',
             '   Do NOT nudge if the room is actively discussing that condition and making progress.',
             '   A nudge is 1-2 short sentences, polite but direct, starts with the marker [CLARUS], and asks',
             '   for a concrete decision.',
-            '   URGENCY: let the remaining time shape your tone and eagerness. With plenty of time left,',
-            '   nudge sparingly and gently. Once under a third of the meeting remains, be more direct and',
-            '   mention the time. In the final minutes - or over time - push hard for immediate decisions',
-            '   on whatever is still open (e.g. "Ten minutes left and the budget is still open - can we',
-            '   lock it now?").',
+            '   Do not mention the time left. What is still open is listed once as people wrap up, by itself.',
             '',
             '2b. ASK WHEN SOMEONE IS ALREADY ACTING ON IT. People often agree by getting on with it: someone',
             '   suggests an idea, and another person tells their agent or colleague to build, draft, book or',
@@ -583,13 +632,16 @@ export class Nudger {
             `   If the answer after it is yes from ${this.ownerName || 'the owner'} ("yes", "yes Clarus", "correct", "that is right"), it is "closed" with`,
             '   that outcome and their yes as the evidence. If they say no or correct it, follow what they say.',
             '   A yes that is plainly answering something else does not count.',
-            ...(this.mayOffer() ? [
+            '   Having asked does not raise the bar. If the owner settles it in their own words to the person',
+            '   concerned ("great, you are in", "good, let us do that one"), it is "closed" on those words.',
+            ...(this.mayOffer(time) ? [
                 '',
                 '2c. SPOT A NEW DECISION. Is the room, in the last few lines, trying to settle something that',
                 '   matters to the business (money, dates, scope, who owns what, which option) and that NONE of',
                 '   the conditions above covers? Then set "spotted": label = the outcome needed in a few words',
                 '   ("Price for the pilot"), with the speaker and exact words that show it. At least two people',
-                '   discussing it, or one clearly asking for a decision. NOT an idea floated in passing, not a',
+                '   discussing it, or one clearly asking for a decision they have to make now. NOT general talk of',
+                '   plans, strategy or where a product could go. NOT an idea floated in passing, not a',
                 '   task, not call logistics, and not part of a condition already listed. Usually it is null.',
                 this.offered.length ? `   Already offered, never again: ${this.offered.join('; ')}.` : '',
             ].filter(Boolean) : []),
@@ -600,7 +652,7 @@ export class Nudger {
             '   "why": "...", "heldOn": "<only when held>", "evidence": [{"speaker": "<name>", "quote": "<their exact words>"}],',
             '   "rationale": "...", "rationaleEvidence": {"speaker": "<name>", "quote": "<their exact words>"}}, ...],',
             ' "reasonAsk": {"conditionId": "<id>", "message": "[CLARUS] ..."},',
-            ...(this.mayOffer() ? [' "spotted": {"label": "...", "speaker": "<name>", "quote": "<their exact words>"} | null,'] : []),
+            ...(this.mayOffer(time) ? [' "spotted": {"label": "...", "speaker": "<name>", "quote": "<their exact words>"} | null,'] : []),
             ' "nudge": {"conditionId": "<id>", "message": "[CLARUS] ...", "confirms": "<only for 2b>"}' + (this.ownerName ? ',' : '}'),
             ...(this.ownerName ? [' "mention": {"speaker": "<name>", "quote": "<their exact words>"}}'] : []),
             'Include EVERY condition in "conditions": open ones as "open", "held" or "closed"; held ones as',

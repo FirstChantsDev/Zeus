@@ -13,7 +13,7 @@
  * the terminal.
  */
 import * as Business from './lib/BusinessMemory';
-import { readYesNo } from './connectors/orvaly/followupTalk';
+import { answersClarus, readYesNo } from './connectors/orvaly/followupTalk';
 import 'dotenv/config';
 import { chromium, Browser } from 'playwright';
 import { randomUUID } from 'crypto';
@@ -33,7 +33,7 @@ import { conditions, applyBrief, type Condition } from './conditions';
 import { OrvalyClient } from './connectors/orvaly/client';
 import { OrvalyMeeting } from './connectors/orvaly/OrvalyMeeting';
 import { getAccessToken } from './connectors/orvaly/auth';
-import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus, saysToBoris, asksToClose, heardAsClarus, MISHEARD_CLARUS } from './connectors/orvaly/recap';
+import { isRecapRequest, buildRecap, classifyRequest, namesAgent, ledgerQuestion, saysToClarus, askedOfClarus, heardNames, saysToBoris, asksToClose, heardAsClarus, MISHEARD_CLARUS } from './connectors/orvaly/recap';
 import { looksLikeInstruction, interpretInstruction, isOwner } from './connectors/orvaly/instruction';
 import { understandRequest } from './connectors/orvaly/understand';
 import { boardPicture } from './connectors/orvaly/boardPicture';
@@ -341,7 +341,7 @@ const main = async () => {
         if (decision.spotted && !followUpOffer) {
             if (offer) unanswered.push(offer);
             offer = { ...decision.spotted, at: Date.now() };
-            const text = `[CLARUS] It sounds like you're also deciding: ${offer.label}. ${ownerName}, shall I track it?`;
+            const text = `[CLARUS] It sounds like you're also deciding: ${offer.label}. ${ownerName}, say "yes Clarus" and I'll track it.`;
             console.log(`SPOTTED >>> ${offer.label}`);
             cockpit.addNudge({ text, conditionId: null });
             record.log('nudge-sent', `Offered to track: ${offer.label} (${offer.speaker}: "${offer.quote}")`, { text, offered: offer.label });
@@ -996,7 +996,7 @@ const main = async () => {
         if (!reply) return false;
         // A bare "yes" (spoken or typed) counts as the answer only straight
         // after the offer - later it is more likely an answer to someone else.
-        if (reply.pick === 'all' && !/\b(clarus|send|book|go ahead|them|all|follow)/i.test(text) && Date.now() - followUpOffer.at > 2 * 60_000) return false;
+        if (reply.pick === 'all' && !/\b(clarus|send|book|go ahead|them|all|follow)/i.test(text) && !answersClarus(text, followUpOffer.at, cockpit.recentPeople(40), ownerName)) return false;
         const offered = followUpOffer.actions;
         followUpOffer = null;
         if (reply.pick === 'none') {
@@ -1093,7 +1093,7 @@ const main = async () => {
         if (!offer || !isOwner(speaker, ownerName) || orvaly?.isGuest(speaker)) return false;
         if (Date.now() - offer.at > 2 * 60_000) { unanswered.push(offer); offer = null; return false; }
         const said = readYesNo(text);
-        if (!said) return false;
+        if (!said || !answersClarus(text, offer.at, cockpit.recentPeople(40), ownerName)) return false;
         const { label } = offer;
         offer = null;
         followUpAnsweredAt = Date.now(); // the same words arriving again are not a new request
@@ -1123,7 +1123,7 @@ const main = async () => {
         }
         // Said TO Clarus and nothing recognised it: work out what they want
         // rather than stay silent, so nobody has to ask twice (21 Dec).
-        if (!mine || !apiKey || !saysToClarus(text, CALL_NAME) || isRepeat(speaker, text)) return false;
+        if (!mine || !apiKey || !askedOfClarus(text, CALL_NAME) || isRepeat(speaker, text)) return false;
         if (Date.now() - followUpAnsweredAt < 20_000) return true;
         answersInFlight++;
         void understandRequest(text, conditions, apiKey)
@@ -1150,7 +1150,7 @@ const main = async () => {
     const routeRequest = (text: string, speaker: string | undefined, replyTo?: string): boolean => {
         // From anyone but the owner, only words said TO Clarus are a request -
         // a mention in passing ("scores for Clarus") is someone talking about it.
-        if (!isOwner(speaker, ownerName) && !saysToClarus(text, CALL_NAME)) return false;
+        if (!askedOfClarus(text, CALL_NAME) && !(isOwner(speaker, ownerName) && isRecapRequest(text, CALL_NAME) && /^\W*(?:recap|sum|summ)/i.test(text))) return false;
         // The follow-up answer was already acted on line by line (handleLine).
         if (Date.now() - followUpAnsweredAt < 20_000 && (cancelsSend(text) || readFollowUpReply(text, [{ type: 'email' }]))) return true;
         if (asksForFollowUps(text) && !asksToReadDocument(text)) {
@@ -1228,9 +1228,10 @@ const main = async () => {
         pendingSpoken = null;
         clearTimeout(timer);
         const text = parts.join(' ');
-        record.log('request-heard', `${speaker}: ${text}`.slice(0, 300), { speaker, text, via: 'spoken', askedAt: new Date(startedAt).toISOString() });
+        // Only words for Clarus count as a question put to it, on the scorecard too.
+        if (askedOfClarus(text, CALL_NAME)) record.log('request-heard', `${speaker}: ${text}`.slice(0, 300), { speaker, text, via: 'spoken', askedAt: new Date(startedAt).toISOString() });
         if (handleRequest(text, speaker)) return;
-        if (isRecapRequest(text, CALL_NAME)) postRecap(speaker, text);
+        if (askedOfClarus(text, CALL_NAME) && isRecapRequest(text, CALL_NAME)) postRecap(speaker, text);
         // Named Clarus but asked for nothing ("Clarus joins with its own
         // browser bot"): still a statement the ledger may have moved past.
         else maybeFlagOutdated({ speaker, text: asHeardByClarus(text) });
@@ -1274,7 +1275,8 @@ const main = async () => {
         if (/[.?!]["')\]]?\s*$/.test(line.text)) flushStatement();
     };
 
-    const handleLine = (line: { speaker: string, text: string, ts: string }) => {
+    const handleLine = (raw: { speaker: string, text: string, ts: string }) => {
+        const line = { ...raw, text: heardNames(raw.text) };
         const transcriptRecord = cockpit.addTranscriptLine(line);
         record.sawSpeaker(line.speaker); // first appearance = participant event
         // 12 Dec: the owner answering "shall I send these?" (or stopping the send).
@@ -1426,7 +1428,8 @@ const main = async () => {
             },
             // Orvaly stitches "Clarus." + "can you recap..." back into one
             // sentence even when the transcript splits them (live, 4 Dec).
-            onAddressed: (address) => {
+            onAddressed: (raw) => {
+                const address = { ...raw, text: heardNames(raw.text) };
                 console.log(`ADDRESSED >>> ${address.by ?? 'Someone'}: ${address.text}`);
                 // Orvaly flags FOLLOW-ON lines as addressed too, not only lines that
                 // say Clarus's name. Live on 7 Dec the founder said "...we want to
@@ -1437,7 +1440,7 @@ const main = async () => {
                 if (saysToBoris(address.text)) return;
                 // Orvaly's stitched copy beats the pieces still being gathered.
                 dropSpoken(address.by);
-                record.log('request-heard', `${address.by ?? 'Someone'}: ${address.text}`.slice(0, 300), { speaker: address.by ?? null, text: address.text, via: 'addressed' });
+                if (askedOfClarus(address.text, CALL_NAME)) record.log('request-heard', `${address.by ?? 'Someone'}: ${address.text}`.slice(0, 300), { speaker: address.by ?? null, text: address.text, via: 'addressed' });
                 handleRequest(address.text, address.by, address.id);
             },
         });
@@ -1517,7 +1520,8 @@ const main = async () => {
     const context = await browser.newContext({
         ...(PLATFORM === 'meet' ? { locale: 'en-GB' } : {}), // Clarus finds its way round by Meet's English labels
         viewport: { width: 1600, height: 900 }, // wide enough that Teams doesn't hide toolbar buttons in the More menu
-        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        // Teams was set up with this one. Meet refuses old versions, so there it says what it really is.
+        ...(PLATFORM === 'meet' ? {} : { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36' }),
     });
     const page = await context.newPage();
 
