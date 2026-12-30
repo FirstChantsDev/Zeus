@@ -24,6 +24,7 @@ const SAFE_LINES: Array<[RegExp, string]> = [
     [/^>>> STATUS: Admitted!/, 'in the meeting'],
     [/^>>> STATUS: Live captions are ON/, 'following the captions'],
     [/^>>> PROBLEM: Could not turn on/, 'could not read the captions'],
+    [/^MEET >>> could not join/, 'could not join the Google Meet call'],
     [/^DROPPED >>>/, 'dropped out of the call'],
     [/^>>> PROBLEM: could not connect to Orvaly/, 'could not connect to Orvaly'],
     [/^>>> PROBLEM: could not take a seat/, 'could not join the call'],
@@ -36,7 +37,7 @@ const SAFE_LINES: Array<[RegExp, string]> = [
 export const safeLine = (line: string): string | null => SAFE_LINES.find(([re]) => re.test(line))?.[1] ?? null;
 
 /** Where people meet. Each one here is something Clarus can really join. */
-export const TOOLS = { teams: 'Microsoft Teams', orvaly: 'Orvaly' } as const;
+export const TOOLS = { teams: 'Microsoft Teams', meet: 'Google Meet', orvaly: 'Orvaly' } as const;
 export type Tool = keyof typeof TOOLS;
 
 export class Clarus {
@@ -70,8 +71,8 @@ export class Clarus {
             // A short list, not a copy of ours: Clarus never sees the setup code.
             PATH: process.env.PATH, HOME: work, NODE_ENV: 'production', TZ: process.env.TZ || 'Europe/London',
             ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, USERPROFILE: work, TEMP: work, TMP: work, PROGRAMFILES: process.env.PROGRAMFILES, 'PROGRAMFILES(X86)': process.env['PROGRAMFILES(X86)'], LOCALAPPDATA: process.env.LOCALAPPDATA } : {}),
-            // Teams has no way in for an agent but the web page, so that one needs a browser.
-            ...(tool === 'teams' ? { DISPLAY: process.env.DISPLAY, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH, ZEUS_BROWSER_CHANNEL: process.env.ZEUS_BROWSER_CHANNEL, CLARUS_BROWSER_SANDBOX: process.env.CLARUS_BROWSER_SANDBOX } : {}),
+            // Teams and Meet have no way in for an agent but the web page, so they need a browser.
+            ...(tool !== 'orvaly' ? { DISPLAY: process.env.DISPLAY, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH, ZEUS_BROWSER_CHANNEL: process.env.ZEUS_BROWSER_CHANNEL, CLARUS_BROWSER_SANDBOX: process.env.CLARUS_BROWSER_SANDBOX } : {}),
             CLARUS_STRICT_LINKS: '1',
             CLARUS_PLATFORM: tool, CLARUS_COCKPIT_PORT: String(this.o.port), COCKPIT_HOST: '127.0.0.1',
             ZEUS_RECORDS_DIR: path.join(this.o.memory, 'records'), LEDGER_DIR: path.join(this.o.memory, 'ledger'),

@@ -5,6 +5,7 @@
  * account's locked secrets and never logged.
  */
 import fs from 'fs';
+import { findLink, linkKindHere } from './meetingLinks';
 import { cleanDescription, type CalendarLike, type UpcomingMeeting } from './CalendarConnector';
 
 /** Only the calendar providers themselves: the server fetches this link, so it must never point anywhere else. */
@@ -103,8 +104,6 @@ const repeats = (start: number, rule: string, from: number, to: number): number[
     return out;
 };
 
-const TEAMS = /https:\/\/teams\.(?:microsoft\.com|live\.com)\/(?:l\/meetup-join|meet)\/[^\s<>"\\]+/i;
-
 /** The meetings in the next two weeks, from an iCal file's text. Exported for the tests. */
 export const meetingsFrom = (text: string, now = Date.now()): UpcomingMeeting[] => {
     const from = now - 60 * 60_000, to = now + 14 * DAY;
@@ -117,7 +116,7 @@ export const meetingsFrom = (text: string, now = Date.now()): UpcomingMeeting[] 
         if (/CANCELLED/i.test(e.get('STATUS')?.[0]?.value ?? '') || startMs + lengthMs < now - 5 * 60_000) return;
         const text = (k: string) => unescapeText(e.get(k)?.[0]?.value ?? '');
         const description = text('DESCRIPTION');
-        const joinUrl = (`${description} ${text('LOCATION')} ${e.get('X-MICROSOFT-SKYPETEAMSMEETINGURL')?.[0]?.value ?? ''}`.match(TEAMS) ?? [null])[0];
+        const joinUrl = findLink(`${description} ${text('LOCATION')} ${e.get('X-MICROSOFT-SKYPETEAMSMEETINGURL')?.[0]?.value ?? ''} ${e.get('X-GOOGLE-CONFERENCE')?.[0]?.value ?? ''}`, linkKindHere());
         out.push({
             id: `${e.get('UID')?.[0]?.value ?? 'event'}|${startMs}`,
             subject: text('SUMMARY') || 'Untitled meeting',

@@ -136,6 +136,7 @@ const current = (label = 'Your password') => field('password', label, 'type="pas
 const said = '<p class="said" role="status" aria-live="polite"></p>';
 const tool = (name: string, label: string, hint: string) => `<label class="pick"><input type="checkbox" name="${name}"><span>${label}<small>${hint}</small></span></label>`;
 const pick = tool('teams', 'Microsoft Teams', 'Paste the meeting link and Clarus asks to be let in, like any guest.')
+    + tool('meet', 'Google Meet', 'Paste the meeting link and Clarus asks to join. Someone in the call lets it in.')
     + tool('orvaly', 'Orvaly', "Bring Clarus in with a code from your call. You'll sign in to Orvaly once.");
 
 const sky = `<aside class="sky"><p class="say">Miss the meeting. <em>Never the decision.</em></p>
@@ -164,7 +165,7 @@ const PAGES = {
     privacy: `<div class="top"><a class="logo" href="/">${LOGO}</a></div><div class="read"><h1>How your data is handled</h1>
 <section><h2>Your meetings are locked</h2><p>Everything Clarus saves for you is encrypted with a key that only your password or recovery code can open. We don't have either. If you lose both, nobody can bring it back.</p></section>
 <section><h2>While Clarus is working</h2><p>When you're logged in or Clarus is in a call, your data is unlocked in the server's memory so it can do its job. It's wiped when you log out and no call is running. Our logs never contain what anyone said.</p><p style="margin-top:10px">We run the server and the software, so you are trusting us to run them as described here.</p></section>
-<section><h2>Who else receives it</h2><ul><li>Anthropic, whose AI reads what's said in a call to work out what was decided.</li><li>Teams or Orvaly, where the call already takes place.</li></ul></section>
+<section><h2>Who else receives it</h2><ul><li>Anthropic, whose AI reads what's said in a call to work out what was decided.</li><li>Teams, Google Meet or Orvaly, where the call already takes place.</li></ul></section>
 <section><h2>What we can see</h2><p>The name and email of everyone with a login, and when your Clarus was used.</p></section>
 <section><h2>In the call</h2><p>Clarus joins under its own name and tells everyone it's an AI agent. You're responsible for having permission to bring it in.</p></section>
 <section><h2>Taking it with you</h2><p>In Settings you can download everything, or delete your account for good.</p></section></div>`,
@@ -251,7 +252,7 @@ async function load() {
   if (on !== 'settings') return;
   let a; try { a = await (await fetch('/account')).json(); } catch { return; }
   if (!a.ok) { location.href = '/login'; return; }
-  for (const t of ['teams', 'orvaly']) $('tools').elements[t].checked = a.tools.includes(t);
+  for (const t of ['teams', 'meet', 'orvaly']) $('tools').elements[t].checked = a.tools.includes(t);
   $('team').elements.team.value = a.team;
   $('calSays').textContent = a.calendar ? 'Connected. Clarus reads your coming meetings and their invites, and suggests what to decide.' : 'Connect your calendar and Clarus reads your coming meetings and their invites, then suggests what to decide. It can only read, never change anything.';
   $('calOff').hidden = !a.calendar; $('calMore').querySelector('summary').textContent = a.calendar ? 'Use a different calendar' : 'Connect a calendar';

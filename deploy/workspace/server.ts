@@ -109,7 +109,7 @@ const ALLOWED: Array<[string, RegExp]> = [
 ];
 const dress = (html: string, me: Session) => brand(html)
     .replace('</head>', () => `<style>${LOOK}</style></head>`)
-    .replace(/<body([^>]*)>/, (tag) => `${tag}${bar(me.space.tools().map((t) => [t, t === 'teams' ? 'Teams' : TOOLS[t]]), me.space.using(), me.space.settings().team || me.person.name)}`);
+    .replace(/<body([^>]*)>/, (tag) => `${tag}${bar(me.space.tools().map((t) => [t, t === 'teams' ? 'Teams' : t === 'meet' ? 'Meet' : TOOLS[t]]), me.space.using(), me.space.settings().team || me.person.name)}`);
 const pass = (me: Session, method: string, p: string, body: Buffer, res: http.ServerResponse) => {
     const port = me.space.clarus.port;
     const up = http.request({

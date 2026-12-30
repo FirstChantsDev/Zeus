@@ -1,4 +1,5 @@
 import * as Business from './BusinessMemory';
+import { callName, linkKind, linkKindHere } from './meetingLinks';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
@@ -166,7 +167,7 @@ export class CockpitServer {
      *  so the caller can audit-log the change and re-judge the transcript. */
     private readonly onConditionsChanged: (change: ConditionChange) => void;
 
-    private meetingStatus: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown' = 'connecting';
+    private meetingStatus: 'refused' | 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown' = 'connecting';
     private codeProblem = '';
     /** Set while Clarus is out of the call and waiting for a new code. */
     private onNewCode: ((code: string) => void) | null = null;
@@ -281,7 +282,9 @@ export class CockpitServer {
         if (from.meetingJoinedAt) this.meetingJoinedAt = from.meetingJoinedAt;
     }
 
-    public setMeetingStatus(status: 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown') {
+    /** Something the owner should read on the board (why Clarus could not join, say). */
+    public setProblem(text: string) { this.codeProblem = text; }
+    public setMeetingStatus(status: 'refused' | 'connecting' | 'scheduled' | 'lobby' | 'in-meeting' | 'dropped' | 'needs-code' | 'unknown') {
         // Phase 4: the meeting clock starts the first time the bot is in the room.
         if (status === 'in-meeting' && !this.meetingJoinedAt) {
             this.meetingJoinedAt = new Date().toISOString();
@@ -682,21 +685,17 @@ export class CockpitServer {
         // wins; otherwise fall back to the URL the bot was launched with.
         // Without any of the three there is nowhere to send the agent.
         const briefUrl = typeof parsed.meetingUrl === 'string' ? parsed.meetingUrl.trim() : '';
-        if (briefUrl && !briefUrl.includes('teams.')) {
-            return { ok: false, status: 400, error: 'That does not look like a Teams meeting link.' };
+        if (briefUrl && (linkKindHere() === 'meet' ? linkKind(briefUrl) !== 'meet' : !briefUrl.includes('teams.'))) {
+            return { ok: false, status: 400, error: `That does not look like a ${callName()} link.${linkKind(briefUrl) ? ' Switch "Next meeting on" at the top first.' : ''}` };
         }
-        // Hosted, a browser inside our server opens this: only Teams itself will do.
+        // Hosted, a browser inside our server opens this: only the meeting's own site will do.
         if (briefUrl && process.env.CLARUS_STRICT_LINKS) {
-            let ok = false;
-            try {
-                const u = new URL(briefUrl);
-                ok = u.protocol === 'https:' && ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'].includes(u.hostname);
-            } catch { /* not a link */ }
-            if (!ok) return { ok: false, status: 400, error: 'Paste the link from the Teams invite. It starts with https://teams.microsoft.com or https://teams.live.com.' };
+            const ok = linkKind(briefUrl) === linkKindHere();
+            if (!ok) return { ok: false, status: 400, error: linkKindHere() === 'meet' ? 'Paste the Google Meet link. It looks like https://meet.google.com/abc-defg-hij.' : 'Paste the link from the Teams invite. It starts with https://teams.microsoft.com or https://teams.live.com.' };
         }
         const meetingUrl = briefUrl || this.meetingUrl;
         if (!meetingUrl) {
-            return { ok: false, status: 400, error: 'Pick a meeting from your calendar or paste its Teams link - the agent needs to know where to go.' };
+            return { ok: false, status: 400, error: 'Pick a meeting from your calendar or paste its link - the agent needs to know where to go.' };
         }
         this.meetingUrl = meetingUrl; // the Join call button uses this too
 
@@ -796,7 +795,7 @@ export class CockpitServer {
                 const ids = this.chatMeetings.map((m) => ({ id: m.id }));
                 // Only the model sees the descriptions, never the page.
                 const forModel = meetingsMeta.map((m) => ({ ...m, description: this.chatMeetings[m.index].description ?? '' }));
-                console.log(`BRIEF-CHAT >>> calendar ${calendarConnected ? 'connected' : 'not connected'}, ${meetingsMeta.length} meeting(s) in view (${meetingsMeta.filter((m) => m.hasTeamsLink).length} with a Teams link)`);
+                console.log(`BRIEF-CHAT >>> calendar ${calendarConnected ? 'connected' : 'not connected'}, ${meetingsMeta.length} meeting(s) in view (${meetingsMeta.filter((m) => m.hasTeamsLink).length} with a link)`);
 
                 const result = await this.onBriefChat(this.chatHistory, forModel, calendarConnected, ids);
                 if (!result) {
@@ -1063,7 +1062,7 @@ export class CockpitServer {
             startedAt: this.startedAt,
             meetingStatus: this.meetingStatus,
             codeProblem: this.codeProblem,
-            platform: process.env.CLARUS_PLATFORM === 'orvaly' ? 'orvaly' : 'teams',
+            platform: process.env.CLARUS_PLATFORM === 'orvaly' ? 'orvaly' : linkKindHere(),
             // Until briefed the agent has no conditions and won't join -
             // the page keeps showing the briefing screen while this is false.
             briefed: this.briefed,

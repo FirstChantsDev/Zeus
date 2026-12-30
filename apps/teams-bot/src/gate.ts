@@ -24,6 +24,7 @@ import { Nudger, LineDecision } from './lib/Nudger';
 import { CockpitServer, TranscriptRecord } from './lib/CockpitServer';
 import { CalendarConnector } from './lib/CalendarConnector';
 import { IcsCalendar } from './lib/IcsCalendar';
+import { MeetCall } from './procedures/meet-procedure';
 import { MeetingRecord, MeetingAction, recordsDir } from './lib/MeetingRecord';
 import { Ledger } from './lib/Ledger';
 import fs from 'fs';
@@ -749,6 +750,7 @@ const main = async () => {
     const callWorkspace: CallTool = (name, args) => orvaly!.client.callWithSeat(name, args);
 
     const readDocument = (text: string, speaker: string | undefined, replyTo?: string) => {
+        if (chat && !orvaly) { if (!isRepeat(speaker, text)) postToCall("[CLARUS] I can't open documents in this kind of call.", replyTo); return; }
         if (!chat || !orvaly || isRepeat(speaker, text)) return;
         if (orvaly.isGuest(speaker)) {
             postToCall(`[CLARUS] Ask ${ownerName || 'the organiser'} and I'll read it.`, replyTo);
@@ -871,6 +873,7 @@ const main = async () => {
         canvasTimer = setTimeout(() => { canvasTimer = null; void syncCanvas(); }, wait);
     };
     const handleCanvas = (text: string, speaker: string | undefined, replyTo?: string) => {
+        if (chat && !orvaly) { if (!isRepeat(speaker, text)) postToCall('[CLARUS] There is no Canvas in this kind of call. Ask me for a recap instead.', replyTo); return; }
         if (!chat || !orvaly || isRepeat(speaker, text)) return;
         if (!orvaly.client.hasTool(CANVAS_SHOW) && (!orvaly.client.hasTool(CANVAS_SUGGEST) || !orvaly.client.hasTool(CANVAS_READ))) {
             postToCall("[CLARUS] I can't reach the Canvas: the Orvaly connection doesn't offer it.", replyTo);
@@ -1292,9 +1295,9 @@ const main = async () => {
             const left = cockpit.timeState().remainingMinutes;
             if (left !== null && left <= 3) void offerFollowUps(undefined, false);
         }
-        if (PLATFORM === 'orvaly' && forBoris) {
+        if ((PLATFORM === 'orvaly' || PLATFORM === 'meet') && forBoris) {
             if (pendingSpoken) flushSpoken();
-        } else if (PLATFORM === 'orvaly') {
+        } else if (PLATFORM === 'orvaly' || PLATFORM === 'meet') {
             // Speech-to-text's version of the name, put right for requests only.
             const said = isOwner(line.speaker, ownerName) && !namesAgent(line.text, CALL_NAME) ? heardAsClarus(line.text, record.summaryInput().participants) ?? line.text : line.text;
             const isSame = (p: { speaker: string } | null) => Boolean(p) && p!.speaker.toLowerCase() === line.speaker.toLowerCase();
@@ -1512,10 +1515,65 @@ const main = async () => {
         ],
     });
     const context = await browser.newContext({
+        ...(PLATFORM === 'meet' ? { locale: 'en-GB' } : {}), // Clarus finds its way round by Meet's English labels
         viewport: { width: 1600, height: 900 }, // wide enough that Teams doesn't hide toolbar buttons in the More menu
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
     });
     const page = await context.newPage();
+
+    if (PLATFORM === 'meet') {
+        const call = new MeetCall(page);
+        // Say why on the board, long enough to be read, then finish.
+        const giveUp = async (why: string) => {
+            console.log(`MEET >>> could not join: ${why}`);
+            cockpit.setMeetingStatus('refused');
+            cockpit.setProblem(why);
+            await new Promise((r) => setTimeout(r, 90_000));
+            await shutdown('could not join the Google Meet call');
+        };
+        const no = await call.askToJoin(activeMeetingUrl).catch((error) => { console.error('Meet join error:', error); return 'Google Meet did not open. Try again.'; });
+        if (no) { await giveUp(no); return; }
+        let joined = false, last = '', lostAt = 0;
+        for (;;) {
+            const now = await call.where();
+            if (now !== last) {
+                if (now === 'lobby') console.log('\n>>> STATUS: In the waiting room (lobby). Waiting to be admitted. <<<\n');
+                last = now;
+            }
+            if (now === 'over' && joined) { call.stop(); await nudgeQueue.catch(() => { /* logged */ }); await shutdown('the Google Meet call ended'); return; }
+            if (now !== 'in-meeting') {
+                const why = await call.refused();
+                if (why && joined) { call.stop(); await shutdown(why); return; }
+                if (why) { await giveUp(why); return; }
+            }
+            cockpit.setMeetingStatus(now === 'in-meeting' ? 'in-meeting' : now === 'lobby' ? 'lobby' : 'unknown');
+            if (now === 'in-meeting' && !joined) {
+                joined = true;
+                chat = call;
+                record.joined();
+                console.log('\n>>> STATUS: Admitted! Clarus bot is now IN the meeting. <<<\n');
+                await page.waitForTimeout(2000);
+                await call.settleIn();
+                const posted = await call.sendMessageReliably(`${greetingFor(ownerName)} Say "${CALL_NAME}, recap" any time for where the decisions stand.`);
+                if (!posted) console.error('\n>>> PROBLEM: Greeting did not post - carrying on. <<<\n');
+                try {
+                    await call.readCaptions((line) => { console.log(`CAPTION >>> ${line.speaker}: ${line.text}`); handleLine(line); });
+                    console.log('\n>>> STATUS: Live captions are ON. <<<\n');
+                } catch (error) {
+                    console.error('\n>>> PROBLEM: Could not turn on / read live captions. <<<\n', error);
+                    cockpit.setProblem("I'm in the call but can't read Google Meet's captions, so I can't follow what is said.");
+                    void call.sendMessage("[CLARUS] I can't read the captions in this call, so I can't follow what's said.");
+                }
+            }
+            if (now === 'unknown' && joined) {
+                lostAt ||= Date.now();
+                if (Date.now() - lostAt >= MEETING_LOST_MS) { call.stop(); await shutdown('the meeting appears to be over (out of the room for 90s)'); return; }
+            } else lostAt = 0;
+            const left = cockpit.timeState().remainingMinutes;
+            if (left !== null && left < -OVERTIME_LIMIT_MINUTES) { call.stop(); await shutdown(`hard overtime limit reached (${OVERTIME_LIMIT_MINUTES} min past the scheduled end)`); return; }
+            await page.waitForTimeout(3000);
+        }
+    }
 
     const join = new JoinProcedure({ botId, page });
     const teamsChat = new ChatProcedure({ botId, page });

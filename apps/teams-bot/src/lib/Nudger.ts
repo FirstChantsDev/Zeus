@@ -3,6 +3,7 @@ import { aboutNextMeeting, wrapsUp, talksOfDates } from '../connectors/orvaly/fo
 import { Condition, MAX_CONDITIONS } from '../conditions';
 import { MeetingAction } from './MeetingRecord';
 import { reallySaid, sameThing } from './BusinessMemory';
+import { callName } from './meetingLinks';
 
 /**
  * Nudger is the agent's decision brain (Phase 4 version).
@@ -773,13 +774,13 @@ export class Nudger {
         const calendarLines = args.meetings.length
             ? [
                 `Upcoming meetings (${manyAccounts ? 'across every connected calendar' : 'the connected calendar'}):`,
-                ...args.meetings.map((m) => `  ${m.index}: "${m.subject}" - ${m.start} (${m.durationMinutes} min)${manyAccounts && m.account ? ` [calendar: ${m.account}]` : ''}${inProgress(m) ? ' [IN PROGRESS right now - the agent joins immediately]' : ''}${m.hasTeamsLink ? '' : ' [NO Teams link - cannot be chosen]'}${m.description ? `\n     invite says: ${JSON.stringify(m.description)}` : '\n     invite says: (nothing)'}`),
+                ...args.meetings.map((m) => `  ${m.index}: "${m.subject}" - ${m.start} (${m.durationMinutes} min)${manyAccounts && m.account ? ` [calendar: ${m.account}]` : ''}${inProgress(m) ? ' [IN PROGRESS right now - the agent joins immediately]' : ''}${m.hasTeamsLink ? '' : ' [NO meeting link - cannot be chosen]'}${m.description ? `\n     invite says: ${JSON.stringify(m.description)}` : '\n     invite says: (nothing)'}`),
             ]
             : args.joinsByCode
                 ? ['There is no calendar to look at, and NO meeting link is needed: the owner brings you into the call with a code afterwards. Skip step 3 completely. NEVER ask for a link. Once the conditions are confirmed the meeting counts as resolved: set brief with meetingIndex null and meetingUrl null, taking the name and length from what they said (ask once how long the call is if they did not say). In your send-off say: "Next, press Bring my agent in Orvaly and paste the message on your board."']
             : args.calendarConnected
-                ? ['The owner\'s calendar IS connected but shows NOTHING in the next two weeks. Say so plainly if they describe a meeting ("your calendar shows nothing in the next two weeks - is it on a different account? Paste the Teams link instead") and take a pasted link.']
-                : ['The owner\'s calendar is NOT connected - they must paste a Teams meeting link in the chat.'];
+                ? ['The owner\'s calendar IS connected but shows NOTHING in the next two weeks. Say so plainly if they describe a meeting ("your calendar shows nothing in the next two weeks - is it on a different account? Paste the meeting link instead") and take a pasted link.']
+                : ['The owner\'s calendar is NOT connected - they must paste a ' + callName() + ' link in the chat.'];
 
         const system = [
             'Punctuation rule: NEVER use an em dash ("\u2014") anywhere you write. Use a comma, full stop, or hyphen instead.',
@@ -812,9 +813,9 @@ export class Nudger {
             '   set proposeMeeting to its index and ask for confirmation, naming it with its day and time',
             '   ("I\'ll assume you mean \'Marketing Launch Sync\', Thu 15:00 - right?"). NEVER guess between',
             '   several plausible matches and never invent meetings - if nothing matches confidently, set',
-            '   showList true and ask them to tap one. A pasted Teams link also works; without a calendar,',
+            '   showList true and ask them to tap one. A pasted meeting link also works; without a calendar,',
             '   ask them to paste the link ("Last thing - paste the meeting link and I\'ll send the agent',
-            '   in."). Meetings marked [NO Teams link] cannot be chosen. When the owner confirms your',
+            '   in."). Meetings marked [NO meeting link] cannot be chosen. When the owner confirms your',
             '   proposal (yes / that one / correct), the meeting is resolved.',
             '   You may resolve the meeting before or after the conditions - take whichever the owner gives',
             '   first, but never skip the condition-confirm step.',

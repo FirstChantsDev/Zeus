@@ -1,6 +1,6 @@
 # Clarus online
 
-One site where anyone can sign up. Each account gets its own private Clarus: its own lock, storage, people and running copy, which joins their Teams and Orvaly calls. They choose which after signing up, and can switch on the board.
+One site where anyone can sign up. Each account gets its own private Clarus: its own lock, storage, people and running copy, which joins their Teams, Google Meet and Orvaly calls. They choose which after signing up, and can switch on the board.
 
 ## Who can see what
 
@@ -23,8 +23,8 @@ After each call Clarus keeps a few facts about the business and suggests decisio
 
 - **Someone who controls the server could change this program** so it copies meetings while they are unlocked. If a customer needs protection from that too, run it on *their* hosting account: it is the same container.
 - **Anthropic** receives what is said, to understand it. A customer can use their own key under Settings, under their own agreement.
-- **Teams or Orvaly** already has the call.
-- **For a Teams call** a browser runs inside the container, in private mode. It may use the container's own temporary disk while the call runs; that is never the volume.
+- **Teams, Google Meet or Orvaly** already has the call.
+- **For a Teams or Meet call** a browser runs inside the container, in private mode. It may use the container's own temporary disk while the call runs; that is never the volume.
 
 ## Settings for the host
 

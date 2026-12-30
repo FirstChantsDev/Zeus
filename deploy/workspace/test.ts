@@ -89,7 +89,13 @@ const allBytes = (dir: string): string => fs.readdirSync(dir, { withFileTypes: t
     for (const link of ['http://127.0.0.1:4611/?teams.microsoft.com', 'https://teams.microsoft.com.evil.example/x', 'file:///etc/passwd?teams.']) {
         check(`the browser will not open ${link}`, (await ask('/setup', { meetingName: 'x', conditions: ['y'], meetingUrl: link }, as)).status === 400);
     }
+    await ask('/account/tools', { meet: 'on' }, as);
+    check('with only Google Meet, Clarus is ready for Meet', await becomes('meet'));
+    for (const link of ['https://teams.microsoft.com/l/meetup-join/x', 'https://meet.google.com.evil.example/abc-defg-hij', 'https://meet.google.com/', 'http://meet.google.com/abc-defg-hij']) {
+        check(`Meet will not open ${link}`, (await ask('/setup', { meetingName: 'x', conditions: ['y'], meetingUrl: link }, as)).status === 400);
+    }
     await ask('/account/tools', { teams: 'on', orvaly: 'on' }, as);
+    await becomes('teams');
     check('with both, the board has a switch', (await ask('/', undefined, as)).text.includes('data-use="orvaly"'));
     await ask('/account/use', { id: 'orvaly' }, as);
     check('switching gets Clarus ready for Orvaly', await becomes('orvaly'));
