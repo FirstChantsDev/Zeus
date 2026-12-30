@@ -23,6 +23,7 @@ import { CaptionsProcedure } from './procedures/captions-procedure';
 import { Nudger, LineDecision } from './lib/Nudger';
 import { CockpitServer, TranscriptRecord } from './lib/CockpitServer';
 import { CalendarConnector } from './lib/CalendarConnector';
+import { IcsCalendar } from './lib/IcsCalendar';
 import { MeetingRecord, MeetingAction, recordsDir } from './lib/MeetingRecord';
 import { Ledger } from './lib/Ledger';
 import fs from 'fs';
@@ -442,7 +443,10 @@ const main = async () => {
 
     // Phase 10: the owner's Outlook calendar (read-only). Unconfigured it
     // reports so, and the briefing screen shows no calendar UI.
-    const calendar = new CalendarConnector();
+    // Hosted: the account's own calendar, read from its private iCal link.
+    const calendar: CalendarConnector = process.env.CLARUS_ICS_FILE
+        ? new IcsCalendar(process.env.CLARUS_ICS_FILE) as unknown as CalendarConnector
+        : new CalendarConnector();
     // Practice runs only: pretend Outlook said yes, so the in-call follow-up
     // flow can be rehearsed without sending anything real.
     if (process.env.CLARUS_FAKE_OUTLOOK === '1') {

@@ -35,6 +35,7 @@ export class Space {
 
     private file(name: string) { return path.join(this.vault.memory, 'secrets', name); }
     keep(name: string, value: unknown) { fs.writeFileSync(this.file(name), JSON.stringify(value), { mode: 0o600 }); }
+    has(name: string) { return fs.existsSync(this.file(name)); }
     drop(name: string) { fs.rmSync(this.file(name), { force: true }); }
 
     settings() { return readJson<Settings>(this.file('settings.json'), {}); }

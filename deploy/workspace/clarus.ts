@@ -76,6 +76,7 @@ export class Clarus {
             CLARUS_PLATFORM: tool, CLARUS_COCKPIT_PORT: String(this.o.port), COCKPIT_HOST: '127.0.0.1',
             ZEUS_RECORDS_DIR: path.join(this.o.memory, 'records'), LEDGER_DIR: path.join(this.o.memory, 'ledger'),
             ORVALY_TOKEN_FILE: this.o.tokenFile, ZEUS_CAL_TOKEN_FILE: path.join(this.o.memory, 'secrets', 'calendar.json'),
+            CLARUS_ICS_FILE: path.join(this.o.memory, 'secrets', 'ics.json'),
             CLARUS_OWNER_NAME: this.owner,
             CLARUS_GREETING_NOTE: "I'm an AI agent: I follow what's said to track decisions, and keep short quotes as proof.",
             ...(this.o.aiKey() ? {} : { CLARUS_SHARED_KEY: '1' }),

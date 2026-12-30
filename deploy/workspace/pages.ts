@@ -172,6 +172,8 @@ const PAGES = {
 <h1>Settings</h1>${said}
 <section><h2>Where you meet</h2><form data-send="tools" id="tools">${pick}<button>Save</button>${said}</form></section>
 <section id="orvaly" hidden><h2>Orvaly</h2><p class="quiet" id="orvalySays">Checking…</p><div class="row"><a class="btn" id="connect" href="/orvaly/connect">Connect Orvaly</a><button class="plain" id="disconnect" data-do="orvaly-disconnect" data-sure="Clarus won't be able to join Orvaly calls until you connect again. Disconnect?" hidden>Disconnect</button></div></section>
+<section id="cal"><h2>Calendar</h2><p class="quiet" id="calSays">Connect your calendar and Clarus reads your coming meetings and their invites, then suggests what to decide. It can only read, never change anything.</p>
+<details id="calMore"><summary>Connect a calendar</summary><form data-send="calendar"><label>Private iCal link<small><b>Google Calendar:</b> Settings, pick your calendar, then copy "Secret address in iCal format". <b>Outlook:</b> Settings, Calendar, Shared calendars, Publish a calendar, then copy the ICS link.</small><input name="link" type="url" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/calendar/ical/..."></label><button>Connect</button>${said}</form></details><div class="row" id="calOff" hidden><button class="plain" data-do="calendar-remove" data-sure="Clarus will stop seeing your coming meetings. Disconnect?">Disconnect calendar</button></div></section>
 <section><h2>Team</h2><p class="quiet">Everyone here can see every meeting and decision.</p><div id="people"></div><div id="invites"></div>
 <details><summary>Invite someone</summary><form data-send="invite">${field('name', 'Their name', 'maxlength="60"')}${current()}<button>Create invitation link</button>${said}</form><div id="link" class="stack" hidden><p class="small">Send this privately. It works once, for 7 days.</p><p class="keep" id="inviteLink"></p><button type="button" class="plain" data-copy="inviteLink">Copy the link</button></div></details>
 <details><summary>Change the team name</summary><form data-send="team" id="team"><label>Team or company<input name="team" maxlength="60" autocomplete="organization"></label><button>Save</button>${said}</form></details></section>
@@ -219,6 +221,7 @@ document.querySelectorAll('form[data-send]').forEach((form) => form.addEventList
   if (['login', 'recover', 'join'].includes(what)) { location.href = '/'; return; }
   if (what === 'tools') { if (a.next) { location.href = a.next; return; } if (on === 'start') { location.href = '/'; return; } }
   else form.reset();
+  if (what === 'calendar') { tell(out, a.count ? 'Connected. I can see ' + a.count + ' meeting' + (a.count === 1 ? '' : 's') + ' in the next two weeks.' : 'Connected, but I see no meetings in the next two weeks.', true); load(); return; }
   if (what === 'invite') { $('inviteLink').textContent = a.link; $('link').hidden = false; } else tell(out, 'Saved.', true);
   load();
 }));
@@ -250,6 +253,8 @@ async function load() {
   if (!a.ok) { location.href = '/login'; return; }
   for (const t of ['teams', 'orvaly']) $('tools').elements[t].checked = a.tools.includes(t);
   $('team').elements.team.value = a.team;
+  $('calSays').textContent = a.calendar ? 'Connected. Clarus reads your coming meetings and their invites, and suggests what to decide.' : 'Connect your calendar and Clarus reads your coming meetings and their invites, then suggests what to decide. It can only read, never change anything.';
+  $('calOff').hidden = !a.calendar; $('calMore').querySelector('summary').textContent = a.calendar ? 'Use a different calendar' : 'Connect a calendar';
   $('orvaly').hidden = !a.tools.includes('orvaly');
   $('orvalySays').textContent = a.orvaly ? 'Connected. Clarus can join your calls when you bring it in.' : 'Connect Orvaly so Clarus can join your calls. You sign in on Orvaly\\'s own page.';
   $('connect').textContent = a.orvaly ? 'Connect again' : 'Connect Orvaly'; $('connect').className = a.orvaly ? 'btn plain' : 'btn'; $('disconnect').hidden = !a.orvaly;

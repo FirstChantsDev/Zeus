@@ -15,6 +15,7 @@ import { pretendToCheck, type Person } from './vault';
 import { TOOLS, type Tool } from './clarus';
 import { FREE_CALLS, isTool, Spaces, type Space } from './space';
 import { page, bar, brand, STYLE, SCRIPT, LOOK, ICON } from './pages';
+import { fetchMeetings, goodIcsLink } from '../../apps/teams-bot/src/lib/IcsCalendar';
 import { authorizeUrl, exchangeCode, makePkce, registerClient, type StoredAuth } from '../../apps/teams-bot/src/connectors/orvaly/auth';
 
 const PORT = Number(process.env.PORT || 4600);
@@ -343,6 +344,20 @@ const change = async (what: string, b: Record<string, unknown>, me: Session, req
             await clarus.restart();
             break;
         }
+        case 'calendar': {
+            const link = goodIcsLink(String(b.link ?? '').slice(0, 2000));
+            if (!link) { no(400, 'Paste the private iCal link from Google Calendar or Outlook. It starts with https://calendar.google.com or https://outlook.'); return; }
+            const meetings = await fetchMeetings(link).catch(() => null);
+            if (!meetings) { no(400, "That link didn't open a calendar. Copy it again: in Google it's the secret address in iCal format."); return; }
+            space.keep('ics.json', { url: link });
+            did('connected a calendar');
+            answer(res, 200, { ok: true, count: meetings.length });
+            return;
+        }
+        case 'calendar-remove':
+            space.drop('ics.json');
+            did('disconnected their calendar');
+            break;
         case 'orvaly-disconnect':
             if (inMeeting()) return;
             space.drop('orvaly.json');
@@ -419,7 +434,7 @@ const handle = async (req: http.IncomingMessage, res: http.ServerResponse) => {
         if (p === '/account') {
             const s = space.settings();
             answer(res, 200, {
-                ok: true, me: me.person, team: s.team ?? '', people: space.vault.people(), invites: space.vault.invites(), orvaly: Boolean(space.orvaly()?.refreshToken), tools: space.tools(),
+                ok: true, me: me.person, team: s.team ?? '', people: space.vault.people(), invites: space.vault.invites(), orvaly: Boolean(space.orvaly()?.refreshToken), tools: space.tools(), calendar: space.has('ics.json'),
                 aiKey: s.aiKey ? `ending ${s.aiKey.slice(-4)}` : '', sharedKey: Boolean(process.env.ANTHROPIC_API_KEY), callsLeft: space.callsLeft(), freeCalls: FREE_CALLS,
                 busy: space.clarus.busy, activity: space.notes().slice(-60).reverse(),
             });
