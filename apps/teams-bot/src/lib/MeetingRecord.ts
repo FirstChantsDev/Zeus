@@ -41,6 +41,12 @@ export type AuditEvent = {
         | 'condition-edited'
         | 'condition-added'
         | 'nudge-sent'
+        // Scorecard (16 Dec): every request put to Clarus, and every reply it posts
+        | 'request-heard'
+        // Lost its place in an Orvaly call, and got back in (21 Dec)
+        | 'agent-dropped'
+        | 'agent-rejoined'
+        | 'reply-posted'
         | 'steer-received'
         | 'owner-mentioned'
         | 'meeting-ended'
@@ -50,7 +56,22 @@ export type AuditEvent = {
         | 'action-edited'
         | 'action-toggled'
         | 'action-drafted'
+        // 12 Dec: approved follow-ups actually sent
+        | 'action-recipients-edited'
+        | 'action-sent'
+        | 'action-send-failed'
+        | 'action-send-cancelled'
+        | 'action-orvaly-posted'
         | 'clash-asked'
+        // Orvaly, Dec 2026: the ledger in the call, and the owner's spoken edits
+        | 'ledger-asked'
+        | 'ledger-flagged'
+        | 'condition-removed'
+        | 'condition-parked'
+        | 'document-read'
+        | 'document-asked'
+        | 'canvas-suggested'
+        | 'owner-instruction'
         | 'decision-superseded'
         | 'proof-attached'
         | 'slack-posted';
@@ -90,7 +111,21 @@ export type MeetingAction = {
     childMeetingId?: string;
     /** The owner's verdict. Approving hands them the sendable content;
      *  nothing is ever sent without that explicit tap. */
-    status: 'proposed' | 'approved' | 'dismissed';
+    status: 'proposed' | 'approved' | 'dismissed' | 'sending' | 'sent' | 'send-failed';
+    /** 12 Dec: sending approved follow-ups from the owner's Outlook (lib/FollowUps.ts) */
+    recipientsFinal?: Array<{ name: string, email: string }>;
+    /** calendar: the confirmed start time (ISO) */
+    when?: string;
+    /** the end of the 30-second hold, while status is 'sending' */
+    sendAt?: string;
+    sentAt?: string;
+    /** the mailbox it went from */
+    sentAs?: string;
+    failureReason?: string;
+    /** calendar: what Outlook booked */
+    booked?: { eventId: string, webLink: string | null, joinUrl: string | null, provider: string | null };
+    /** calendar: the post in the meeting's Orvaly thread */
+    orvaly?: { posted: boolean, meetingId?: string, why?: string };
     /** Phase 18 M4: set on an "Ask the decider" draft - the ledger clash it is about */
     clashId?: string;
     /** Phase 18 M6: slack-post actions - the channel to post to, and where it landed */
@@ -148,7 +183,7 @@ export const recordsDir = (): string =>
 export class MeetingRecord {
     public readonly events: AuditEvent[] = [];
     private readonly seenSpeakers = new Set<string>();
-    private readonly id: string;
+    private id: string;
     private meetingName = 'Untitled meeting';
     private ownerName = '';
     private briefedAt = new Date().toISOString();
@@ -162,6 +197,22 @@ export class MeetingRecord {
 
     constructor(id: string) {
         this.id = id;
+    }
+
+    /** Enough to carry on as the SAME meeting after a restart (21 Dec: three
+     *  restarts gave one call four records and a 21-minute scorecard). */
+    public carry() {
+        return { id: this.id, briefedAt: this.briefedAt, joinedAt: this.joinedAt, scheduledMinutes: this.scheduledMinutes, speakers: [...this.seenSpeakers], events: this.events };
+    }
+    public resume(from: Partial<ReturnType<MeetingRecord['carry']>>) {
+        if (from.id) this.id = from.id;
+        if (from.briefedAt) this.briefedAt = from.briefedAt;
+        if (from.joinedAt) this.joinedAt = from.joinedAt;
+        if (from.scheduledMinutes) this.scheduledMinutes = from.scheduledMinutes;
+        for (const s of from.speakers ?? []) this.seenSpeakers.add(s);
+        // Everything before the restart first; the second "briefed" is not a new meeting.
+        const since = this.events.filter((e) => e.type !== 'meeting-briefed');
+        this.events.splice(0, this.events.length, ...(from.events ?? []), ...since);
     }
 
     /** Appends one event, timestamped now. */
@@ -387,7 +438,7 @@ export const applyActionUpdate = (
         action.body = body;
     } else if (update.op === 'approve') {
         if (action.status === 'dismissed') return { ok: false, status: 409, error: 'this action was dismissed' };
-        if (action.status !== 'approved') {
+        if (action.status === 'proposed') { // approved, sending or sent: nothing to do (never re-sent)
             action.status = 'approved';
             stamp('action-approved', `Action approved: [${action.type}] ${action.title}`, {
                 actionId: action.id, type: action.type,
@@ -395,7 +446,7 @@ export const applyActionUpdate = (
             });
         }
     } else if (update.op === 'dismiss') {
-        if (action.status === 'approved') return { ok: false, status: 409, error: 'this action was already approved' };
+        if (action.status !== 'proposed' && action.status !== 'dismissed') return { ok: false, status: 409, error: 'this action was already approved' };
         if (action.status !== 'dismissed') {
             action.status = 'dismissed';
             stamp('action-dismissed', `Action dismissed: [${action.type}] ${action.title}`, { actionId: action.id });
